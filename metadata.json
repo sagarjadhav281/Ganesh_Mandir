@@ -1,0 +1,6 @@
+{
+  "name": "श्री सार्वजनिक गणेशोत्सव मंडळ — वर्गणी, पावती आणि पारदर्शक ताळेबंद",
+  "description": "Official Ganesh Utsav Mandal portal for Vargani & Miravnuk Seva contributions, manual UPI QR & screenshot verification, official Digital Pavti receipts, Kharch (expense) management, public transparency ledger, and devotee feedback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

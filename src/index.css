@@ -1,0 +1,145 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #FCFBF7;
+    --bg-warm-stone: #F8F5EE;
+    --text-ink: #171C23;
+    --text-muted: #5A4138;
+    --brand-sindoor: #A43700;
+    --brand-saffron: #E65100;
+    --brand-gold: #FEB300;
+    --verified-emerald: #059669;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-ink);
+    font-family: 'Plus Jakarta Sans', 'Noto Serif Devanagari', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-serif-marathi {
+    font-family: 'Noto Serif Devanagari', 'Plus Jakarta Sans', serif;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #e65100;
+    outline-offset: 2px;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.material-symbols-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 24;
+}
+
+/* Hide scrollbars on horizontal quick-nav strips while preserving touch scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Modern Mandal presentation: calmer surfaces without changing page behavior. */
+.modern-mandal {
+  background: radial-gradient(circle at 6% 0%, #fff4dc 0, transparent 28rem), #fcfaf5;
+}
+.modern-mandal main {
+  width: 100%;
+}
+.mandal-overview > .space-y-3,
+.mandal-overview > .grid {
+  scroll-margin-top: 6rem;
+}
+.mandal-overview .stitch-card-hover,
+.mandal-overview .bg-white.rounded-2xl,
+.mandal-overview .bg-white.rounded-3xl {
+  box-shadow: 0 6px 24px rgb(76 43 18 / 5%);
+  border-color: #eadfce;
+}
+.mandal-overview .stitch-card-hover:hover {
+  box-shadow: 0 12px 30px rgb(76 43 18 / 10%);
+  transform: translateY(-2px);
+}
+.mandal-overview .legacy-hero { display: none; }
+.concept-dashboard {
+  position: relative;
+}
+.concept-dashboard::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: -24px -24px auto;
+  height: 340px;
+  background: radial-gradient(ellipse at 75% 5%, rgb(255 198 103 / 18%), transparent 65%);
+}
+.concept-action:hover, .sidebar-link:hover {
+  transform: translateY(-2px);
+}
+.concept-panel { transition: box-shadow .2s ease, border-color .2s ease; }
+.concept-panel:hover { box-shadow: 0 10px 30px rgb(103 59 28 / 8%); border-color: #e6c9a8; }
+.concept-summary { background-image: radial-gradient(circle at 15% 0%, rgb(255 205 104 / 22%), transparent 35%), linear-gradient(100deg, #fff8e9, #fff, #fff5df); }
+@media (prefers-reduced-motion: reduce) {
+  .concept-action:hover, .sidebar-link:hover { transform: none; }
+  .concept-panel { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mandal-overview .stitch-card-hover,
+  .mandal-overview .stitch-card-hover:hover { transition: none; transform: none; }
+}
+
+/* Scalloped Perforation Edges for Official Digital Pavti (Matches Google Stitch digital_pavti/code.html) */
+.scallop-top,
+.pavti-scallop-top {
+  background-image: radial-gradient(circle at 10px -4px, #FCFBF7 10px, transparent 11px);
+  background-size: 24px 16px;
+  height: 12px;
+  width: 100%;
+}
+
+.scallop-bottom,
+.pavti-scallop-bottom {
+  background-image: radial-gradient(circle at 10px 16px, #FCFBF7 10px, transparent 11px);
+  background-size: 24px 16px;
+  height: 12px;
+  width: 100%;
+}
+
+/* Subtle ceremonial card hover elevation */
+.stitch-card-hover {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.stitch-card-hover:hover {
+  transform: translateY(-1px);
+}
+
+/* Print Overrides for Digital Pavti & Blank Pavti */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

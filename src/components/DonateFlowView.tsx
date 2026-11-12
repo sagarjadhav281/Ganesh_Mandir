@@ -1,0 +1,1999 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { doc, getDoc, onSnapshot, db } from '../postgresClient';
+import { toPaise } from '../utils/money';
+import {
+  Language,
+  MandalConfig,
+  DonationSubmission,
+  DonationTracking,
+  PublicDonation,
+  AppTab,
+  isOfficialUpiConfigured,
+} from '../types';
+import {
+  formatINR,
+  amountToWords,
+  generateQrMatrix,
+  compressImageFile,
+  computeTrackingTokenHash,
+  getFestivalYearAscii,
+} from '../utils/helpers';
+
+interface DonateFlowProps {
+  lang: Language;
+  mandalConfig: MandalConfig;
+  initialSeva?: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+  } | null;
+  isAdmin?: boolean;
+  onSubmitUpiDonation: (
+    submission: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>,
+    screenshotProof: {
+      dataUrl: string;
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+      fileName: string;
+    }
+  ) => Promise<DonationSubmission>;
+  onSubmitOfflineDonation: (
+    submission: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
+  ) => Promise<DonationSubmission>;
+  recentSubmission: DonationSubmission | null;
+  onNavigate: (tab: AppTab) => void;
+  showToast: (msg: string) => void;
+}
+
+const MIRAVNUK_SUB_OPTIONS = [
+  {
+    id: 'पारंपारिक ढोल-ताशा व ध्वज पथक',
+    mr: 'पारंपारिक ढोल-ताशा व ध्वज पथक',
+    en: 'Traditional Dhol-Tasha & Dhwaj Pathak',
+    tagMr: 'सर्वात लोकप्रिय सेवा',
+    tagEn: 'Most Popular Seva',
+  },
+  {
+    id: 'पुष्पवृष्टी रथ व तोफ सोहळा',
+    mr: 'पुष्पवृष्टी रथ व तोफ सोहळा',
+    en: 'Floral Chariot & Cannon Shower',
+    tagMr: 'विशेष आकर्षण',
+    tagEn: 'Special Attraction',
+  },
+  {
+    id: 'पारंपारिक बँड पथक व लेझीम',
+    mr: 'पारंपारिक बँड पथक व लेझीम',
+    en: 'Traditional Brass Band & Lezim',
+    tagMr: 'पारंपारिक',
+    tagEn: 'Traditional',
+  },
+  {
+    id: 'मिरवणूक प्रसाद व पाणी वाटप',
+    mr: 'मिरवणूक प्रसाद व पाणी वाटप',
+    en: 'Procession Prasad & Water Seva',
+    tagMr: 'भक्त सेवा',
+    tagEn: 'Devotee Refreshment',
+  },
+];
+
+const QUICK_AMOUNT_PRESETS = [
+  { total: 501, pooja: 101, prasad: 150, cultural: 50, mandap: 100, miravnuk: 100 },
+  { total: 1101, pooja: 251, prasad: 350, cultural: 100, mandap: 200, miravnuk: 200 },
+  { total: 2101, pooja: 501, prasad: 600, cultural: 200, mandap: 400, miravnuk: 400 },
+  { total: 5001, pooja: 1101, prasad: 1500, cultural: 400, mandap: 1000, miravnuk: 1000 },
+];
+
+/**
+ * Recreates `ganesh_vargani` Stitch screen (`ganesh_vargani/code.html`):
+ * - 100% Devotee Choice Custom Seva Allocation across 5 categories
+ * - Miravnuk Sub-Selection radio group
+ * - Official Mandal Manual UPI QR Code + Mobile UPI Quick-Pay Suite (Copy UPI ID, Copy Amount, Save QR Image, Open UPI App / GPay / PhonePe / Paytm / BHIM)
+ * - Mandatory payment screenshot and optional app transaction reference
+ * - Zero automatic payment gateway (No Razorpay); submission stays `pending_verification` until Admin verifies real bank credit
+ */
+export const DonateFlowView: React.FC<DonateFlowProps> = ({
+  lang,
+  mandalConfig,
+  initialSeva,
+  isAdmin,
+  onSubmitUpiDonation,
+  onSubmitOfflineDonation,
+  onNavigate,
+  showToast,
+}) => {
+  // Devotee Details (Privacy-by-default: publicDisplayConsent defaults to false)
+  const [donorName, setDonorName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [gotra, setGotra] = useState('');
+  const [publicDisplayConsent, setPublicDisplayConsent] = useState<boolean>(false);
+
+  // 5-Part Seva Allocation (100% Devotee Choice)
+  const [allocPooja, setAllocPooja] = useState<number>(initialSeva?.pooja ?? 251);
+  const [allocPrasad, setAllocPrasad] = useState<number>(initialSeva?.prasad ?? 501);
+  const [allocCultural, setAllocCultural] = useState<number>(initialSeva?.cultural ?? 100);
+  const [allocMandap, setAllocMandap] = useState<number>(initialSeva?.mandap ?? 250);
+  const [allocMiravnuk, setAllocMiravnuk] = useState<number>(initialSeva?.miravnuk ?? 400);
+  const [miravnukSubType, setMiravnukSubType] = useState<string>(MIRAVNUK_SUB_OPTIONS[0].id);
+
+  // Sync planned Seva if passed from Overview planner
+  useEffect(() => {
+    if (initialSeva) {
+      setAllocPooja(initialSeva.pooja);
+      setAllocPrasad(initialSeva.prasad);
+      setAllocCultural(initialSeva.cultural);
+      setAllocMandap(initialSeva.mandap);
+      setAllocMiravnuk(initialSeva.miravnuk);
+    }
+  }, [initialSeva]);
+
+  // Manual UPI Verification Proof
+  const [utrReference, setUtrReference] = useState('');
+  const [screenshotFile, setScreenshotFile] = useState<{
+    dataUrl: string;
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+    fileName: string;
+  } | null>(null);
+  const [isCompressingImage, setIsCompressingImage] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<'upi_qr' | 'cash' | 'pledge'>('upi_qr');
+  const [cashCollector, setCashCollector] = useState('');
+  const [pledgeDate, setPledgeDate] = useState('');
+  const [pledgeDetails, setPledgeDetails] = useState('');
+  const cashCollectors = useMemo(() => (mandalConfig.cashCollectors || '').split(',').map((name) => name.trim()).filter(Boolean), [mandalConfig.cashCollectors]);
+
+  // Mobile UPI helper states
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
+
+  const isLiveUpiConfigured = isOfficialUpiConfigured(mandalConfig.upiId);
+  const activeUpiId = isLiveUpiConfigured ? mandalConfig.upiId : '';
+
+  const totalAmount = useMemo(
+    () => {
+      const parts = [allocPooja, allocPrasad, allocCultural, allocMandap, allocMiravnuk].map((value) => toPaise(value, 0));
+      return parts.every((part) => part !== null)
+        ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0) / 100
+        : NaN;
+    },
+    [allocPooja, allocPrasad, allocCultural, allocMandap, allocMiravnuk]
+  );
+
+  const upiUri = useMemo(() => {
+    if (!activeUpiId || toPaise(totalAmount) === null) return '';
+    const encodedName = encodeURIComponent(mandalConfig.mandalNameEn);
+    const note = encodeURIComponent(`Ganeshotsav ${mandalConfig.festivalYear} Vargani`);
+    return `upi://pay?pa=${encodeURIComponent(
+      activeUpiId
+    )}&pn=${encodedName}&am=${totalAmount.toFixed(2)}&cu=INR&tn=${note}`;
+  }, [mandalConfig, activeUpiId, totalAmount]);
+
+  const qrMatrix = useMemo(
+    () => generateQrMatrix(upiUri || 'UNCONFIGURED-MANDAL-UPI', 25),
+    [upiUri]
+  );
+
+  // Validation helpers
+  const cleanPhoneDigits = useMemo(() => phone.replace(/\D/g, ''), [phone]);
+
+  const isNameValid = donorName.trim().length >= 2;
+  const isAddressValid = address.trim().length >= 2;
+  const isPhoneValid = cleanPhoneDigits.length >= 10 && cleanPhoneDigits.length <= 13;
+  const isAmountValid = toPaise(totalAmount) !== null &&
+    [allocPooja, allocPrasad, allocCultural, allocMandap, allocMiravnuk].every((value) => toPaise(value, 0) !== null);
+  const displayAmount = isAmountValid ? formatINR(totalAmount, lang) : lang === 'mr' ? 'रक्कम तपासा' : 'Check amounts';
+  const isScreenshotValid = Boolean(screenshotFile);
+
+  const applyPreset = (preset: (typeof QUICK_AMOUNT_PRESETS)[0]) => {
+    setAllocPooja(preset.pooja);
+    setAllocPrasad(preset.prasad);
+    setAllocCultural(preset.cultural);
+    setAllocMandap(preset.mandap);
+    setAllocMiravnuk(preset.miravnuk);
+    setErrorMsg(null);
+  };
+
+  const handleCopyUpiId = async () => {
+    if (!activeUpiId) return;
+    try {
+      await navigator.clipboard.writeText(activeUpiId);
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 2500);
+      showToast(
+        lang === 'mr'
+          ? `UPI ID कॉपी झाला: ${activeUpiId}`
+          : `UPI ID copied: ${activeUpiId}`
+      );
+    } catch {
+      showToast(activeUpiId);
+    }
+  };
+
+  const handleCopyExactAmount = async () => {
+    try {
+      await navigator.clipboard.writeText(String(totalAmount));
+      setCopiedAmount(true);
+      setTimeout(() => setCopiedAmount(false), 2500);
+      showToast(
+        lang === 'mr'
+          ? `रक्कम ₹${totalAmount} कॉपी झाली!`
+          : `Exact amount ₹${totalAmount} copied!`
+      );
+    } catch {
+      showToast(`₹${totalAmount}`);
+    }
+  };
+
+  // Download high-resolution PNG QR card so single-phone mobile users can scan from Gallery in GPay/PhonePe
+  const handleDownloadQrImage = () => {
+    if (!isLiveUpiConfigured || !isAmountValid || !upiUri) {
+      setErrorMsg('Configure the official UPI ID and enter a valid amount before exporting.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    const width = 600;
+    const height = 740;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Warm cream background
+    ctx.fillStyle = '#FCFBF7';
+    ctx.fillRect(0, 0, width, height);
+
+    // Top Saffron Header
+    ctx.fillStyle = '#A43700';
+    ctx.fillRect(0, 0, width, 120);
+    ctx.fillStyle = '#FEB300';
+    ctx.fillRect(0, 116, width, 6);
+
+    ctx.fillStyle = '#FFDEAC';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('|| श्री गणेशाय नमः || • OFFICIAL MANDAL UPI QR', width / 2, 38);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(mandalConfig.mandalNameMr, width / 2, 72);
+
+    ctx.fillStyle = '#FFDBCF';
+    ctx.font = '14px sans-serif';
+    ctx.fillText(`${mandalConfig.regNumber} • ${mandalConfig.upiId}`, width / 2, 100);
+
+    // White QR Container Box
+    const qrBoxSize = 380;
+    const qrBoxX = (width - qrBoxSize) / 2;
+    const qrBoxY = 150;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#E2D9CC';
+    ctx.lineWidth = 3;
+    ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+    ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+
+    // Draw QR Matrix
+    const matrixSize = qrMatrix.length;
+    const padding = 28;
+    const cellSize = (qrBoxSize - padding * 2) / matrixSize;
+    ctx.fillStyle = '#171C23';
+    qrMatrix.forEach((row, rIdx) => {
+      row.forEach((cell, cIdx) => {
+        if (cell) {
+          ctx.fillRect(
+            qrBoxX + padding + cIdx * cellSize,
+            qrBoxY + padding + rIdx * cellSize,
+            Math.ceil(cellSize),
+            Math.ceil(cellSize)
+          );
+        }
+      });
+    });
+
+    // Amount & UPI ID Footer
+    ctx.fillStyle = '#A43700';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(`रक्कम / Amount: ₹${totalAmount} /-`, width / 2, 585);
+
+    ctx.fillStyle = '#171C23';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(`UPI ID: ${mandalConfig.upiId}`, width / 2, 625);
+
+    ctx.fillStyle = '#5A4138';
+    ctx.font = '14px sans-serif';
+    ctx.fillText(
+      lang === 'mr'
+        ? 'GPay / PhonePe मध्ये "Scan from Gallery" निवडून हा QR स्कॅन करा'
+        : 'In GPay / PhonePe, choose "Upload from Gallery" to scan this QR',
+      width / 2,
+      668
+    );
+
+    ctx.fillStyle = '#802A00';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(
+      lang === 'mr'
+        ? 'पेमेंट केल्यानंतर स्क्रीनशॉट वेबसाइटवर अपलोड करा'
+        : 'After payment, upload the screenshot on the website',
+      width / 2,
+      702
+    );
+
+    canvas.toBlob((blob) => {
+      if (!blob) { setErrorMsg('QR image export failed. Please retry.'); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `SSGM_UPI_QR_Rs_${totalAmount.toFixed(2)}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      showToast('QR download requested. Check your browser downloads.');
+    }, 'image/png');
+
+  };
+
+  const handleOpenUpiApp = () => {
+    if (totalAmount <= 0) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया आधी किमान १ सेवेसाठी वर्गणी रक्कम निवडा.'
+          : 'Please enter a valid Seva amount above ₹0 first.'
+      );
+      return;
+    }
+    window.location.href = upiUri;
+  };
+
+  const handleScreenshotChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setIsCompressingImage(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setScreenshotFile(compressed);
+      showToast(
+        lang === 'mr'
+          ? 'पेमेंट स्क्रीनशॉट यशस्वीरित्या जोडला गेला!'
+          : 'Payment screenshot attached successfully!'
+      );
+    } catch {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया वैध इमेज फाईल (JPG/PNG/WEBP) निवडा.'
+          : 'Please select a valid image file (JPG/PNG/WEBP).'
+      );
+    } finally {
+      setIsCompressingImage(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAttemptedSubmit(true);
+    setErrorMsg(null);
+
+    if (!isNameValid || !isAddressValid) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया देणगीदाराचे पूर्ण नाव आणि पत्ता प्रविष्ट करा.'
+          : 'Please enter the donor full name and address.'
+      );
+      return;
+    }
+
+    if (!isPhoneValid) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया वैध १०-अंकी मोबाईल क्रमांक प्रविष्ट करा (पावती ट्रॅकिंगसाठी आवश्यक).'
+          : 'Please enter a valid 10-digit mobile number (required for private receipt tracking).'
+      );
+      return;
+    }
+
+    if (!isAmountValid) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'एकूण वर्गणी रक्कम किमान ₹१ पेक्षा जास्त असावी.'
+          : 'Total Vargani amount must be greater than ₹0.'
+      );
+      return;
+    }
+
+    if (paymentChoice === 'upi_qr' && !screenshotFile) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया तुमच्या UPI पेमेंटचा स्क्रीनशॉट अपलोड करा. खजिनदार पडताळणीसाठी हा पुरावा अनिवार्य आहे.'
+          : 'Please upload your UPI payment screenshot. It is mandatory for Treasurer verification.'
+      );
+      return;
+    }
+
+    if (paymentChoice === 'upi_qr' && !isLiveUpiConfigured) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'मंडळाचा अधिकृत बँक UPI ID अद्याप कॉन्फिगर केलेला नाही. कृपया खजिनदारांनी Admin सेटिंग्जमध्ये अधिकृत UPI ID जोडावा आणि नंतर पुन्हा प्रयत्न करावा.'
+          : 'Official Mandal UPI ID is not yet configured in Admin Settings. Please configure it in Admin Console or contact the treasurer.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
+      const pendingRefNo = `REQ-${yearAscii}-${crypto.randomUUID().replace(/-/g, '')}`;
+      const submission = {
+          pavtiNumber: pendingRefNo,
+          donorName: donorName.trim(),
+          address: address.trim(),
+          phone: phone.trim(),
+          gotra: gotra.trim(),
+          publicDisplayConsent,
+          donationType: 'monetary' as const,
+          paymentMode: paymentChoice,
+          amount: totalAmount,
+          allocPooja,
+          allocPrasad,
+          allocCultural,
+          allocMandap,
+          allocMiravnuk,
+          miravnukSubType: allocMiravnuk > 0 ? miravnukSubType : '',
+          inKindItemName: '',
+          inKindQuantity: '',
+          inKindEstimatedValue: 0,
+          inKindCategory: 'none' as const,
+          utrReference: paymentChoice === 'cash' ? `Cash handed to: ${cashCollector}` : utrReference.trim(),
+          proofId: '',
+          trackingTokenHash: '',
+          status: paymentChoice === 'pledge' ? 'pledged_pending' as const : 'pending_verification' as const,
+          dueDate: paymentChoice === 'pledge' ? pledgeDate : '',
+          adminNote: paymentChoice === 'pledge' ? pledgeDetails.trim() : paymentChoice === 'cash' ? `Cash handed to ${cashCollector}` : '',
+          verifiedBy: '',
+        };
+      if (paymentChoice === 'cash' && !cashCollector) throw new Error('Select the authorized person who received the cash.');
+      if (paymentChoice === 'pledge' && !pledgeDate) throw new Error('Select the date on which the pledged amount will be paid.');
+      if (paymentChoice === 'upi_qr') await onSubmitUpiDonation(submission, screenshotFile!);
+      else await onSubmitOfflineDonation(submission);
+      setUtrReference('');
+      setScreenshotFile(null);
+      setAttemptedSubmit(false);
+      onNavigate('submitted');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : lang === 'mr'
+          ? 'नोंदणी करताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
+          : 'Failed to submit donation. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      {/* Top Devotional Banner matching ganesh_vargani/code.html */}
+      <div className="rounded-3xl bg-gradient-to-r from-[#a43700] via-[#c94600] to-[#e65100] text-white p-6 md:p-8 shadow-lg border border-[#ffb300]/30 relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#ffdeac]">
+              <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
+              <span>
+                {lang === 'mr'
+                  ? '१००% भक्तांची पसंती • १००% पारदर्शक आणि सुरक्षित'
+                  : '100% Devotee Choice • 100% Transparent & Bank-Verified'}
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              {lang === 'mr'
+                ? 'गणेश उत्सव वर्गणी व सेवा समर्पण'
+                : 'Ganesh Utsav Vargani & Seva Contribution'}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#ffdbcf] max-w-2xl leading-relaxed">
+              {lang === 'mr'
+                ? 'आपण दिलेला प्रत्येक रुपया आपण निवडलेल्याच सेवेसाठी वापरला जातो! मंडळाचा अधिकृत UPI QR स्कॅन करा किंवा मोबाईल UPI ॲपने पेमेंट करून स्क्रीनशॉट अपलोड करा.'
+                : 'Every rupee you contribute is strictly ring-fenced to the Seva categories you choose! Scan the official Mandal UPI QR or tap Open UPI App, then upload your payment screenshot.'}
+            </p>
+          </div>
+
+          <div className="bg-black/25 backdrop-blur-xs rounded-2xl p-4 border border-white/20 text-right shrink-0">
+            <div className="text-xs text-[#ffdeac] font-medium">
+              {lang === 'mr' ? 'आपली एकूण निवडलेली वर्गणी' : 'Your Selected Total Vargani'}
+            </div>
+            <div className="text-3xl font-extrabold tabular-nums text-[#feb300]">
+              {displayAmount}
+            </div>
+            <div className="text-[11px] text-[#ffdbcf] mt-0.5">
+              {isAmountValid ? amountToWords(totalAmount, lang) : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step Progress Strip for Mobile & Desktop Clarity */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white rounded-2xl p-3.5 border border-[#efe8dc] shadow-2xs text-xs">
+        <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#fff8e1] border border-[#feb300]/50">
+          <span className="w-6 h-6 rounded-full bg-[#a43700] text-white font-extrabold flex items-center justify-center shrink-0">
+            1
+          </span>
+          <div>
+            <div className="font-extrabold text-[#171c23]">
+              {lang === 'mr' ? '१. सेवा व माहिती निवडा' : '1. Choose Seva & Details'}
+            </div>
+            <div className="text-[11px] text-[#5a4138]">
+              {lang === 'mr' ? 'नाव, पत्ता व ५ सेवा निधी वाटप' : 'Name, address & 5 Seva split'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#fff8e1] border border-[#feb300]/50">
+          <span className="w-6 h-6 rounded-full bg-[#e65100] text-white font-extrabold flex items-center justify-center shrink-0">
+            2
+          </span>
+          <div>
+            <div className="font-extrabold text-[#171c23]">
+              {lang === 'mr' ? '२. UPI QR / ॲपने पेमेंट करा' : '2. Pay via UPI QR or App'}
+            </div>
+            <div className="text-[11px] text-[#5a4138]">
+              {lang === 'mr' ? 'QR स्कॅन, कॉपी UPI किंवा थेट ॲप उघडा' : 'Scan QR, Copy UPI ID, or Open App'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#fff8e1] border border-[#feb300]/50">
+          <span className="w-6 h-6 rounded-full bg-emerald-700 text-white font-extrabold flex items-center justify-center shrink-0">
+            3
+          </span>
+          <div>
+            <div className="font-extrabold text-[#171c23]">
+              {lang === 'mr' ? '३. पेमेंट स्क्रीनशॉट जोडा' : '3. Upload Payment Screenshot'}
+            </div>
+            <div className="text-[11px] text-[#5a4138]">
+              {lang === 'mr' ? 'खजिनदार बँक पडताळणीनंतर पक्की पावती' : 'Paid Pavti issued after bank check'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 Columns: Devotee Details + 5-Category Seva Allocation */}
+        <div className="lg:col-span-7 space-y-6">
+          <div className="bg-white rounded-2xl p-5 border border-[#efe8dc] space-y-3">
+            <h2 className="font-extrabold">Payment option</h2>
+            <div className="grid grid-cols-3 gap-2">
+              {([['upi_qr','Pay online using UPI'],['cash','Cash handed to member'],['pledge','Pledge to pay later']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setPaymentChoice(value)} className={`rounded-xl border p-3 text-xs font-bold ${paymentChoice === value ? 'bg-[#fff1d6] border-[#e65100]' : 'bg-white border-[#e2d9cc]'}`}>{label}</button>)}
+            </div>
+            {paymentChoice === 'cash' && <label className="block text-sm font-bold">Cash handed to<select required value={cashCollector} onChange={(e) => setCashCollector(e.target.value)} className="mt-1 block w-full rounded-xl border p-3"><option value="">Select authorized collector</option>{cashCollectors.map((name) => <option key={name} value={name}>{name}</option>)}</select>{cashCollectors.length === 0 && <span className="block mt-1 text-xs text-red-700">Admin must first configure cash collector names.</span>}</label>}
+            {paymentChoice === 'pledge' && <div className="grid sm:grid-cols-2 gap-3"><label className="text-sm font-bold">Planned payment date<input required type="date" value={pledgeDate} onChange={(e) => setPledgeDate(e.target.value)} className="mt-1 block w-full rounded-xl border p-3" /></label><label className="text-sm font-bold">Pledge details<input maxLength={240} value={pledgeDetails} onChange={(e) => setPledgeDetails(e.target.value)} placeholder="Purpose or note" className="mt-1 block w-full rounded-xl border p-3" /></label></div>}
+          </div>
+          {/* Card 1: Devotee Information */}
+          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#efe8dc] shadow-xs space-y-4">
+            <div className="flex items-center justify-between border-b border-[#efe8dc] pb-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#a43700]">person</span>
+                <h2 className="text-base font-extrabold text-[#171c23]">
+                  {lang === 'mr'
+                    ? '१. देणगीदाराची माहिती (Devotee Details)'
+                    : '1. Devotee Information'}
+                </h2>
+              </div>
+              <span className="text-[11px] font-bold text-[#a43700]">
+                {lang === 'mr' ? '* अनिवार्य माहिती' : '* Required Fields'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr'
+                    ? 'देणगीदाराचे पूर्ण नाव (पावतीवर छापण्यासाठी) *'
+                    : 'Full Name of Devotee / Family (For Official Pavti) *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={donorName}
+                  aria-label={lang === 'mr' ? 'देणगीदाराचे पूर्ण नाव' : 'Donor full name'}
+                  aria-invalid={attemptedSubmit && !isNameValid}
+                  onChange={(e) => setDonorName(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. श्री. राजेंद्र अनंत कुलकर्णी व परिवार'
+                      : 'e.g., Shri Rajendra Anant Kulkarni & Family'
+                  }
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border text-sm font-medium focus:outline-none ${
+                    attemptedSubmit && !isNameValid
+                      ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                      : 'border-[#e2d9cc] focus:border-[#e65100]'
+                  }`}
+                />
+                {attemptedSubmit && !isNameValid && (
+                  <p className="text-[11px] font-bold text-[#ba1a1a] mt-1">
+                    {lang === 'mr'
+                      ? 'कृपया देणगीदाराचे पूर्ण नाव लिहा (किमान २ अक्षरे).'
+                      : 'Please enter donor full name (at least 2 characters).'}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr'
+                    ? 'पत्ता / सोसायटी / विंग व फ्लॅट क्र. *'
+                    : 'Address / Wing & Flat No. *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={address}
+                  aria-label={lang === 'mr' ? 'पत्ता' : 'Address'}
+                  aria-invalid={attemptedSubmit && !isAddressValid}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. बी-४०२, भक्ती रेसिडेन्सी, टिळक रोड'
+                      : 'e.g., B-402, Bhakti Residency, Tilak Road'
+                  }
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border text-sm font-medium focus:outline-none ${
+                    attemptedSubmit && !isAddressValid
+                      ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                      : 'border-[#e2d9cc] focus:border-[#e65100]'
+                  }`}
+                />
+                {attemptedSubmit && !isAddressValid && (
+                  <p className="text-[11px] font-bold text-[#ba1a1a] mt-1">
+                    {lang === 'mr'
+                      ? 'कृपया पत्ता किंवा सोसायटीचे नाव लिहा.'
+                      : 'Please enter your address or society name.'}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-[#5a4138]">
+                    {lang === 'mr' ? '१०-अंकी मोबाईल क्र. *' : '10-Digit Mobile No. *'}
+                  </label>
+                  <span
+                    className={`text-[10px] font-mono font-bold ${
+                      isPhoneValid ? 'text-emerald-700' : 'text-[#5a4138]'
+                    }`}
+                  >
+                    {cleanPhoneDigits.length}/10 {lang === 'mr' ? 'अंक' : 'digits'}
+                  </span>
+                </div>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  value={phone}
+                  aria-label={lang === 'mr' ? 'मोबाईल क्रमांक' : 'Mobile number'}
+                  aria-invalid={attemptedSubmit && !isPhoneValid}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={lang === 'mr' ? 'उदा. 9820012345' : 'e.g., 9820012345'}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border text-sm font-mono font-medium focus:outline-none ${
+                    attemptedSubmit && !isPhoneValid
+                      ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                      : 'border-[#e2d9cc] focus:border-[#e65100]'
+                  }`}
+                />
+                {attemptedSubmit && !isPhoneValid && (
+                  <p className="text-[11px] font-bold text-[#ba1a1a] mt-1">
+                    {lang === 'mr'
+                      ? 'कृपया वैध १०-अंकी मोबाईल क्रमांक टाका.'
+                      : 'Please enter a valid 10-digit mobile number.'}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr'
+                    ? 'गोत्र / कौटुंबिक संकल्प (ऐच्छिक — अभिषेक व आरती संकल्पासाठी)'
+                    : 'Gotra / Family Sankalp (Optional — For Daily Pooja Sankalp)'}
+                </label>
+                <input
+                  type="text"
+                  value={gotra}
+                  aria-label={lang === 'mr' ? 'गोत्र' : 'Gotra'}
+                  onChange={(e) => setGotra(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. काश्यप गोत्र — कुलकर्णी परिवाराच्या सुख-समृद्धीसाठी'
+                      : 'e.g., Kashyap Gotra — Family Peace & Prosperity'
+                  }
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-medium focus:outline-none focus:border-[#e65100]"
+                />
+              </div>
+
+              <div className="sm:col-span-2 pt-1">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={publicDisplayConsent}
+                    onChange={(e) => setPublicDisplayConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#e65100] rounded cursor-pointer"
+                  />
+                  <div className="text-xs text-[#5a4138] leading-relaxed">
+                    <span className="font-bold text-[#171c23]">
+                      {lang === 'mr'
+                        ? 'सार्वजनिक ताळेबंदात माझे नाव दाखवण्यास संमती (Optional Public Display Consent)'
+                        : 'I consent to display my name & locality in the Public Transparency Ledger'}
+                    </span>
+                    <span className="block text-[11px] mt-0.5">
+                      {lang === 'mr'
+                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव, पत्ता आणि गोत्र सार्वजनिक यादीत लपवले जाते (Privacy-Safe Masked). केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
+                        : 'By default, your full name, address, and Gotra are masked in public records to protect your privacy unless you check this box.'}
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: 100% Devotee Choice Custom Seva Allocation */}
+          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#efe8dc] shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#efe8dc] pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#a43700]">tune</span>
+                  <h2 className="text-base font-extrabold text-[#171c23]">
+                    {lang === 'mr'
+                      ? '२. १००% आपल्या पसंतीचे सेवा निधी वर्गीकरण'
+                      : '2. 100% Devotee Choice Custom Seva Allocation'}
+                  </h2>
+                </div>
+                <p className="text-xs text-[#5a4138] mt-0.5">
+                  {lang === 'mr'
+                    ? 'कोणत्याही सेवेत ₹० किंवा आपल्या इच्छेनुसार रक्कम भरा — खालील झटपट पर्याय देखील निवडू शकता'
+                    : 'Allocate any amount (even ₹0) per Seva category or pick a quick preset below'}
+                </p>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {QUICK_AMOUNT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.total}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      totalAmount === preset.total
+                        ? 'bg-[#e65100] text-white shadow-2xs'
+                        : 'bg-[#f8f5ee] hover:bg-[#ffdbcf] text-[#802a00]'
+                    }`}
+                  >
+                    ₹{preset.total}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {/* 1. Pooja & Aarti */}
+              <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#ffdbcf] text-[#a43700] flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined">water_drop</span>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-[#171c23]">
+                      {lang === 'mr'
+                        ? '१. पूजा व अभिषेक सेवा (Pooja & Aarti)'
+                        : '1. Pooja & Abhishek Seva'}
+                    </h4>
+                    <p className="text-xs text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'श्रींची प्राणप्रतिष्ठा, दैनंदिन षोडशोपचार पूजा, दुर्वा व आरती साहित्य'
+                        : 'Pranpratishtha, daily Shodashopchar Pooja, Durva, and Aarti offerings'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={allocPooja}
+                    aria-label={lang === 'mr' ? 'पूजा वाटप रुपये' : 'Pooja allocation in rupees'}
+                    step="0.01"
+                    onChange={(e) => setAllocPooja(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* 2. Prasad & Modak */}
+              <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#ffdeac] text-[#802a00] flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined">bakery_dining</span>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-[#171c23]">
+                      {lang === 'mr'
+                        ? '२. प्रसाद व मोदक नैवेद्य (Mahaprasad & Annadan)'
+                        : '2. Prasad & Modak Naivedya (Mahaprasad)'}
+                    </h4>
+                    <p className="text-xs text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'उकडीचे मोदक नैवेद्य, पंचखाद्य आणि १० दिवस सर्व भक्तांसाठी महाप्रसाद अन्नदान'
+                        : 'Daily Modak Naivedya and 10-day community Mahaprasad Annadan'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={allocPrasad}
+                    aria-label={lang === 'mr' ? 'प्रसाद वाटप रुपये' : 'Prasad allocation in rupees'}
+                    step="0.01"
+                    onChange={(e) => setAllocPrasad(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* 3. Cultural & Social */}
+              <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined">theater_comedy</span>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-[#171c23]">
+                      {lang === 'mr'
+                        ? '३. सांस्कृतिक कार्यक्रम व स्पर्धा (Cultural Events)'
+                        : '3. Cultural Programs & Youth Competitions'}
+                    </h4>
+                    <p className="text-xs text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'लहान मुलांच्या गुणदर्शन स्पर्धा, भजन संध्या, रक्तदान शिबिर व शैक्षणिक मदत'
+                        : 'Children talent shows, Bhajan Sandhya, blood donation camp & social aid'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={allocCultural}
+                    aria-label={lang === 'mr' ? 'सांस्कृतिक वाटप रुपये' : 'Cultural allocation in rupees'}
+                    step="0.01"
+                    onChange={(e) => setAllocCultural(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* 4. Mandap & Lighting */}
+              <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined">lightbulb</span>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-[#171c23]">
+                      {lang === 'mr'
+                        ? '४. देखावा व मंडप रोषणाई (Mandap & Illumination)'
+                        : '4. Mandap & Floral Illumination'}
+                    </h4>
+                    <p className="text-xs text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'ऐतिहासिक/पौराणिक देखावा, मंडप उभारणी, फुलांची आरास व विद्युत रोषणाई'
+                        : 'Thematic spiritual decor, Mandap pandal, floral arches & lighting'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={allocMandap}
+                    aria-label={lang === 'mr' ? 'मंडप वाटप रुपये' : 'Mandap allocation in rupees'}
+                    step="0.01"
+                    onChange={(e) => setAllocMandap(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* 5. Visarjan Miravnuk + Sub-Selection Radio Cards from ganesh_vargani/code.html */}
+              <div className="p-4 rounded-2xl bg-[#fff8e1]/70 border-2 border-[#ffb300]/50 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#feb300] text-[#281900] flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined">music_note</span>
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-[#171c23]">
+                        {lang === 'mr'
+                          ? '५. आगमन व विसर्जन मिरवणूक सोहळा (Miravnuk Procession)'
+                          : '5. Aagman & Visarjan Miravnuk Procession'}
+                      </h4>
+                      <p className="text-xs text-[#5a4138]">
+                        {lang === 'mr'
+                          ? 'आपल्या पसंतीची मिरवणूक सेवा खाली निवडा (ढोल-ताशा, पुष्पवृष्टी रथ, बँड पथक)'
+                          : 'Select your preferred Miravnuk sub-seva below (Dhol-Tasha, Floral Chariot, Band)'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={allocMiravnuk}
+                      aria-label={lang === 'mr' ? 'मिरवणूक वाटप रुपये' : 'Procession allocation in rupees'}
+                      step="0.01"
+                      onChange={(e) => setAllocMiravnuk(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#ffb300] font-bold text-right tabular-nums text-sm"
+                    />
+                  </div>
+                </div>
+
+                {/* Miravnuk Sub-Selection Cards */}
+                {allocMiravnuk > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#ffb300]/30">
+                    {MIRAVNUK_SUB_OPTIONS.map((sub) => {
+                      const active = miravnukSubType === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setMiravnukSubType(sub.id)}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            active
+                              ? 'bg-white border-[#e65100] ring-2 ring-[#e65100]/20'
+                              : 'bg-white/60 border-[#e2d9cc] hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#171c23]">
+                              {lang === 'mr' ? sub.mr : sub.en}
+                            </span>
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                active ? 'border-[#e65100] bg-[#e65100]' : 'border-neutral-400'
+                              }`}
+                            >
+                              {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-semibold text-[#a43700] mt-1">
+                            {lang === 'mr' ? sub.tagMr : sub.tagEn}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 5 Columns: Manual UPI QR Code + Mobile UPI Quick-Pay + Screenshot Upload */}
+        <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-20">
+          <div className="bg-white rounded-3xl border-2 border-[#e4d8c5] shadow-md overflow-hidden">
+            {/* Top QR Header */}
+            <div className="bg-[#a43700] text-white p-5 text-center space-y-1 border-b-4 border-[#feb300]">
+              <div className="text-[11px] font-bold text-[#ffdeac] uppercase tracking-wider">
+                {lang === 'mr'
+                  ? '३. मंडळाचा अधिकृत UPI QR कोड व मोबाईल पेमेंट'
+                  : '3. Official Mandal Manual UPI QR & Mobile Pay'}
+              </div>
+              <h3 className="text-lg font-extrabold">
+                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              </h3>
+              <p className="text-xs text-[#ffdbcf] font-mono">
+                {isLiveUpiConfigured
+                  ? mandalConfig.upiId
+                  : lang === 'mr'
+                  ? 'अधिकृत UPI ID कॉन्फिगर करणे बाकी'
+                  : 'Official UPI ID Pending Admin Configuration'}
+              </p>
+            </div>
+
+            <div className="p-5 space-y-5">
+              {!isLiveUpiConfigured ? (
+                <div className="rounded-2xl bg-[#fff8e1] border-2 border-[#feb300] p-5 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#a43700] text-white flex items-center justify-center mx-auto">
+                    <span className="material-symbols-outlined text-[26px]">lock_clock</span>
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-sm font-extrabold text-[#171c23]">
+                      {lang === 'mr'
+                        ? 'थेट UPI वर्गणी संकलन तात्पुरते थांबवले आहे (अधिकृत UPI ID प्रलंबित)'
+                        : 'Live UPI Collection Paused — Awaiting Official Mandal UPI ID'}
+                    </h4>
+                    <p className="text-xs text-[#5a4138] leading-relaxed">
+                      {lang === 'mr'
+                        ? 'सुरक्षेच्या कारणास्तव कोणताही अप्रामाणिक किंवा नमुना (Sample) UPI QR कोड येथे दाखवला जात नाही. कृपया मंडळाच्या खजिनदारांनी "प्रशासकीय लॉगिन" मध्ये जाऊन मंडळाचा खरा बँक UPI ID सेव्ह करावा.'
+                        : 'For devotee safety, unverified or sample UPI details are blocked on production screens. An authorized administrator must configure the official Mandal bank UPI VPA in Admin Settings to activate live QR collection.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('admin')}
+                      className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#a43700] hover:bg-[#802a00] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">
+                        admin_panel_settings
+                      </span>
+                      <span>
+                        {isAdmin
+                          ? lang === 'mr'
+                            ? 'Admin सेटिंग्जमध्ये अधिकृत UPI ID जोडा'
+                            : 'Configure Official UPI ID in Admin Settings'
+                          : lang === 'mr'
+                          ? 'खजिनदार लॉगिन करा (Configure UPI ID)'
+                          : 'Admin Sign-In to Configure Official UPI'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              ) : !isAmountValid ? (
+                <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-900">
+                  {lang === 'mr' ? 'रक्कम तपासा: किमान ₹१, कमाल ₹१,००,००,००० आणि जास्तीत जास्त दोन दशांश अंक आवश्यक.' : 'Check amounts: INR 1.00–10,000,000.00, with at most two decimal places.'}
+                </p>
+              ) : (
+                /* Scannable QR Code + Mobile Single-Phone Payment Tools */
+                <div className="bg-[#f8f5ee] rounded-2xl p-4 border border-[#e4d8c5] flex flex-col items-center text-center space-y-3.5">
+                  <div className="bg-white p-3.5 rounded-2xl border-2 border-[#e2d9cc] shadow-xs relative">
+                    <svg
+                      viewBox={`0 0 ${qrMatrix.length} ${qrMatrix.length}`}
+                      className="w-44 h-44 sm:w-48 sm:h-48"
+                    >
+                      {qrMatrix.map((row, rIdx) =>
+                        row.map((cell, cIdx) =>
+                          cell ? (
+                            <rect
+                              key={`${rIdx}-${cIdx}`}
+                              x={cIdx}
+                              y={rIdx}
+                              width={1}
+                              height={1}
+                              fill="#171c23"
+                            />
+                          ) : null
+                        )
+                      )}
+                    </svg>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-[#5a4138]">
+                      {lang === 'mr' ? 'देय वर्गणी रक्कम (Amount to Pay):' : 'Exact Amount to Pay:'}
+                    </div>
+                    <div className="text-2xl font-extrabold text-[#a43700] tabular-nums">
+                      {displayAmount}
+                    </div>
+                    <p className="text-[11px] text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'कोणतेही ऑटोमॅटिक पेमेंट गेटवे (Razorpay) नाही • थेट मंडळाच्या बँक खात्यात जमा'
+                        : 'No Razorpay or middleman gateway • Direct credit to Mandal bank account'}
+                    </p>
+                  </div>
+
+                  {/* Copy UPI ID + Copy Amount + Save QR Image Row */}
+                  <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyUpiId}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      copiedUpi
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                        : 'bg-white hover:bg-[#ffdbcf]/40 border-[#e2d9cc] text-[#802a00]'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {copiedUpi ? 'check_circle' : 'content_copy'}
+                    </span>
+                    <span className="truncate">
+                      {copiedUpi
+                        ? lang === 'mr'
+                          ? 'UPI ID कॉपी झाला!'
+                          : 'UPI ID Copied!'
+                        : lang === 'mr'
+                        ? 'UPI ID कॉपी करा'
+                        : 'Copy UPI ID'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyExactAmount}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      copiedAmount
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                        : 'bg-white hover:bg-[#ffdbcf]/40 border-[#e2d9cc] text-[#802a00]'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {copiedAmount ? 'check_circle' : 'currency_rupee'}
+                    </span>
+                    <span>
+                      {copiedAmount
+                        ? lang === 'mr'
+                          ? `₹${totalAmount} कॉपी झाले!`
+                          : `₹${totalAmount} Copied!`
+                        : lang === 'mr'
+                        ? `रक्कम ₹${totalAmount} कॉपी करा`
+                        : `Copy ₹${totalAmount}`}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Download QR Image for Single-Phone Gallery Scan */}
+                <button
+                  type="button"
+                  onClick={handleDownloadQrImage}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#fff8e1] border border-[#ffb300] text-xs font-extrabold text-[#802a00] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-[#a43700]">
+                    download
+                  </span>
+                  <span>
+                    {lang === 'mr'
+                      ? 'एकाच फोनवरून पेमेंटसाठी QR फोटो सेव्ह करा (Scan from Gallery)'
+                      : 'Save QR Image to Gallery (For Single-Phone Scan)'}
+                  </span>
+                </button>
+
+                {/* Primary Mobile Deep-Link: Open Any UPI App */}
+                <div className="w-full pt-1 space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenUpiApp}
+                    className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-[#e65100] hover:bg-[#bf360c] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">
+                      open_in_new
+                    </span>
+                    <span>
+                      {lang === 'mr'
+                        ? `मोबाईल UPI ॲप उघडा (${displayAmount} पे करा)`
+                        : `Open UPI App on Phone (Pay ${displayAmount})`}
+                    </span>
+                  </button>
+
+                  {/* Quick UPI App Launchers for Mobile Users */}
+                  <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                    {[
+                      { label: 'GPay', href: upiUri },
+                      { label: 'PhonePe', href: upiUri },
+                      { label: 'Paytm', href: upiUri },
+                      { label: 'BHIM', href: upiUri },
+                    ].map((app) => (
+                      <a
+                        key={app.label}
+                        href={app.href}
+                        className="min-h-[38px] px-2 py-1.5 rounded-lg bg-white hover:bg-[#ffdbcf]/50 border border-[#e2d9cc] text-[11px] font-extrabold text-[#171c23] flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[14px] text-[#a43700]">
+                          smartphone
+                        </span>
+                        <span>{app.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+                </div>
+              )}
+
+              {/* Step 4: Upload Payment Proof & UTR */}
+              <div className="space-y-4 pt-2 border-t border-[#efe8dc]">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#a43700]">receipt_long</span>
+                  <h4 className="text-sm font-extrabold text-[#171c23]">
+                    {lang === 'mr'
+                      ? '४. पेमेंट स्क्रीनशॉट जोडा (संदर्भ ऐच्छिक)'
+                      : '4. Submit Payment Screenshot (Reference Optional)'}
+                  </h4>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                    {lang === 'mr' ? 'UPI व्यवहार संदर्भ (ऐच्छिक)' : 'UPI payment reference (optional)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={utrReference}
+                    maxLength={80}
+                    autoComplete="off"
+                    aria-label={lang === 'mr' ? 'UPI व्यवहार संदर्भ' : 'UPI payment reference'}
+                    onChange={(event) => setUtrReference(event.target.value)}
+                    placeholder={lang === 'mr' ? 'असल्यास व्यवहार संदर्भ टाका' : 'Enter the transaction ID if available'}
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] focus:border-[#e65100] font-mono text-sm font-bold focus:outline-none"
+                  />
+                  <p className="text-[11px] text-[#5a4138] mt-1">
+                    {lang === 'mr'
+                      ? 'GPay, PhonePe, Paytm किंवा BHIM मध्ये दिसणारा संदर्भ जसाच्या तसा टाका. कमाल ८० अक्षरे.'
+                      : 'If available, copy the reference shown in GPay, PhonePe, Paytm or BHIM. Up to 80 characters.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#5a4138] mb-1.5">
+                    {lang === 'mr'
+                      ? 'पेमेंट यशस्वी झाल्याचा स्क्रीनशॉट अपलोड करा *'
+                      : 'Upload Payment Success Screenshot *'}
+                  </label>
+
+                  <label
+                    className={`flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed transition-colors cursor-pointer ${
+                      screenshotFile
+                        ? 'border-emerald-600 bg-emerald-50/40'
+                        : attemptedSubmit && !isScreenshotValid
+                        ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                        : 'border-[#e65100]/40 bg-[#fcfbf7] hover:bg-[#ffdbcf]/20'
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleScreenshotChange}
+                      className="hidden"
+                    />
+                    {isCompressingImage ? (
+                      <div className="flex items-center gap-2 py-3 text-xs font-bold text-[#a43700]">
+                        <span className="material-symbols-outlined animate-spin text-[20px]">
+                          progress_activity
+                        </span>
+                        <span>
+                          {lang === 'mr'
+                            ? 'स्क्रीनशॉट तयार होत आहे...'
+                            : 'Optimizing screenshot...'}
+                        </span>
+                      </div>
+                    ) : screenshotFile ? (
+                      <div className="space-y-2 text-center">
+                        <img
+                          src={screenshotFile.dataUrl}
+                          alt="Uploaded UPI Proof"
+                          className="max-h-40 rounded-xl mx-auto border border-emerald-300 object-contain"
+                        />
+                        <div className="text-xs font-bold text-emerald-800 flex items-center justify-center gap-1">
+                          <span className="material-symbols-outlined text-[16px]">
+                            check_circle
+                          </span>
+                          <span>{screenshotFile.fileName}</span>
+                        </div>
+                        <span className="text-[11px] text-[#5a4138] underline block">
+                          {lang === 'mr'
+                            ? 'दुसरा फोटो निवडण्यासाठी येथे टॅप करा'
+                            : 'Tap to replace screenshot'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-center space-y-1 py-2">
+                        <span className="material-symbols-outlined text-[30px] text-[#e65100]">
+                          upload_file
+                        </span>
+                        <div className="text-xs font-bold text-[#171c23]">
+                          {lang === 'mr'
+                            ? 'UPI पेमेंट स्क्रीनशॉट निवडण्यासाठी येथे टॅप करा'
+                            : 'Tap to Select UPI Payment Screenshot'}
+                        </div>
+                        <div className="text-[11px] text-[#5a4138]">
+                          {lang === 'mr'
+                            ? 'JPG, PNG किंवा WEBP (खाजगी क्लाउड स्टोरेजवर सुरक्षित)'
+                            : 'JPG, PNG or WEBP (Stored in Private Cloud Storage)'}
+                        </div>
+                      </div>
+                    )}
+                  </label>
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-[#ffdad6] text-[#93000a] text-xs font-bold flex items-start gap-2"
+                  >
+                    <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-[#fff8e1] border border-[#ffb300]/50 text-[11px] text-[#5a4138] leading-relaxed">
+                  <strong className="text-[#802a00]">
+                    {lang === 'mr' ? 'पारदर्शक पडताळणी नियम:' : 'Verification Policy:'}
+                  </strong>{' '}
+                  {lang === 'mr'
+                    ? 'आपला अर्ज सादर केल्यावर तो "पडताळणी प्रलंबित" राहील. मंडळाचे खजिनदार बँक स्टेटमेंटमध्ये UTR तपासल्यानंतरच अधिकृत डिजिटल पावती तयार होईल व एकूण संकलनात रक्कम जोडली जाईल.'
+                    : 'Your submission remains Pending until an authorized administrator independently verifies the bank/UPI credit. Only then is a Paid Pavti generated and added to verified totals.'}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isCompressingImage}
+                  className="w-full min-h-[48px] py-3.5 px-6 rounded-full bg-gradient-to-r from-[#a43700] to-[#e65100] hover:from-[#802a00] hover:to-[#c94600] text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <span
+                    className={`material-symbols-outlined text-[20px] ${
+                      isSubmitting ? 'animate-spin' : ''
+                    }`}
+                  >
+                    {isSubmitting ? 'progress_activity' : 'verified_user'}
+                  </span>
+                  <span>
+                    {isSubmitting
+                      ? lang === 'mr'
+                        ? 'सुरक्षित क्लाउडवर नोंदणी होत आहे...'
+                        : 'Uploading Proof & Submitting...'
+                      : lang === 'mr'
+                      ? `पेमेंट स्क्रीनशॉट सादर करा (${displayAmount})`
+                      : `Submit Payment Proof (${displayAmount})`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('submitted')}
+                  className="w-full min-h-[42px] py-2 px-4 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf]/50 text-[#802a00] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">manage_search</span>
+                  <span>
+                    {lang === 'mr'
+                      ? 'आधीच वर्गणी पाठवली आहे? पावती स्थिती तपासा'
+                      : 'Already submitted? Track your Pavti verification status'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+interface ReceiptSubmittedProps {
+  lang: Language;
+  mandalConfig: MandalConfig;
+  submission: DonationSubmission | null;
+  verifiedDonations: PublicDonation[];
+  onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onClearRecentSubmission?: () => void;
+  onNavigate: (tab: AppTab) => void;
+}
+
+/**
+ * Recreates `receipt_submitted` Stitch screen (`receipt_submitted/code.html`):
+ * - Shows Pending Verification status immediately after donor uploads UPI screenshot
+ * - Includes a Private Donor Status Lookup (by UTR + 10-Digit Mobile No.) using SHA-256 capability token
+ *   so donors can check their status across sessions without logging in or exposing PII publicly.
+ */
+export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
+  lang,
+  mandalConfig,
+  submission,
+  verifiedDonations,
+  onSelectPavtiAndOpen,
+  onClearRecentSubmission,
+  onNavigate,
+}) => {
+  const [trackUtr, setTrackUtr] = useState(submission?.utrReference || submission?.pavtiNumber || '');
+  const [trackPhone, setTrackPhone] = useState(submission?.phone || '');
+  const [activeTokenHash, setActiveTokenHash] = useState<string>(
+    submission?.trackingTokenHash || ''
+  );
+  const [liveTrackingDoc, setLiveTrackingDoc] = useState<DonationTracking | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const [trackError, setTrackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (submission?.trackingTokenHash) {
+      setActiveTokenHash(submission.trackingTokenHash);
+      setTrackUtr(submission.utrReference || submission.pavtiNumber);
+      setTrackPhone(submission.phone);
+    }
+  }, [submission]);
+
+  // Attach real-time PostgreSQL listener to /donationTracking/{activeTokenHash}
+  useEffect(() => {
+    if (!activeTokenHash || activeTokenHash.length !== 64) {
+      setLiveTrackingDoc(null);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'donationTracking', activeTokenHash),
+      (snap) => {
+        if (snap.exists()) {
+          setLiveTrackingDoc({
+            ...(snap.data() as Omit<DonationTracking, 'trackingTokenHash'>),
+            trackingTokenHash: snap.id,
+          });
+          setTrackError(null);
+        }
+      },
+      () => {
+        // Ignore transient permission/network errors
+      }
+    );
+
+    return () => unsub();
+  }, [activeTokenHash]);
+
+  const handlePrivateLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTrackError(null);
+
+    const cleanUtr = trackUtr.trim();
+    const cleanPhone = trackPhone.replace(/\D/g, '');
+
+    if (cleanUtr.length < 6 || cleanPhone.length < 10) {
+      setTrackError(
+        lang === 'mr'
+          ? 'कृपया पेमेंट संदर्भ किंवा विनंती क्रमांक आणि १०-अंकी मोबाईल क्रमांक टाका.'
+          : 'Please enter your payment reference or request number and 10-digit mobile number.'
+      );
+      return;
+    }
+
+    setIsChecking(true);
+    try {
+      const tokenHash = await computeTrackingTokenHash(cleanUtr, cleanPhone);
+      const snap = await getDoc(doc(db, 'donationTracking', tokenHash));
+      if (snap.exists()) {
+        setActiveTokenHash(tokenHash);
+        setLiveTrackingDoc({
+          ...(snap.data() as Omit<DonationTracking, 'trackingTokenHash'>),
+          trackingTokenHash: snap.id,
+        });
+      } else {
+        setLiveTrackingDoc(null);
+        setTrackError(
+          lang === 'mr'
+            ? 'या संदर्भ/विनंती क्रमांक आणि मोबाईल क्रमांकाशी जुळणारी देणगी नोंद सापडली नाही.'
+            : 'No donation matched this reference or request number and mobile number.'
+        );
+      }
+    } catch {
+      setTrackError(
+        lang === 'mr'
+          ? 'पावती स्थिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
+          : 'Could not check status right now. Please try again.'
+      );
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  // Merge live PostgreSQL tracking doc with local submission fallback
+  const effectiveStatus = liveTrackingDoc?.status || submission?.status || 'pending_verification';
+  const effectivePavtiNo = liveTrackingDoc?.pavtiNumber || submission?.pavtiNumber || '';
+  const effectiveDonorName = liveTrackingDoc?.donorName || submission?.donorName || '';
+  const effectiveAmount = liveTrackingDoc ? liveTrackingDoc.amount : submission?.amount || 0;
+  const effectiveAllocPooja = liveTrackingDoc
+    ? liveTrackingDoc.allocPooja
+    : submission?.allocPooja || 0;
+  const effectiveAllocPrasad = liveTrackingDoc
+    ? liveTrackingDoc.allocPrasad
+    : submission?.allocPrasad || 0;
+  const effectiveAllocCultural = liveTrackingDoc
+    ? liveTrackingDoc.allocCultural
+    : submission?.allocCultural || 0;
+  const effectiveAllocMandap = liveTrackingDoc
+    ? liveTrackingDoc.allocMandap
+    : submission?.allocMandap || 0;
+  const effectiveAllocMiravnuk = liveTrackingDoc
+    ? liveTrackingDoc.allocMiravnuk
+    : submission?.allocMiravnuk || 0;
+  const effectiveMiravnukSub =
+    liveTrackingDoc?.miravnukSubType || submission?.miravnukSubType || '';
+  const effectiveAdminNote = liveTrackingDoc?.adminNote || submission?.adminNote || '';
+  const effectiveVerifiedBy = liveTrackingDoc?.verifiedBy || submission?.verifiedBy || '';
+
+  // Match verified PublicDonation in ledger if verified
+  const matchedVerified = verifiedDonations.find(
+    (v) =>
+      (liveTrackingDoc?.publicDonationId && v.id === liveTrackingDoc.publicDonationId) ||
+      (submission && v.id === `pub_${submission.id}`) ||
+      (effectivePavtiNo && v.pavtiNumber.toLowerCase() === effectivePavtiNo.toLowerCase())
+  );
+
+  const isVerified = effectiveStatus === 'verified' || Boolean(matchedVerified);
+  const isRejected = effectiveStatus === 'rejected';
+  const isClarificationRequested = effectiveStatus === 'clarification_requested';
+  const hasRecord = Boolean(liveTrackingDoc || submission);
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+      {/* Private Donor Lookup Card (UTR + Phone Capability Token Verification) */}
+      <div className="bg-white rounded-2xl p-5 border border-[#efe8dc] shadow-xs space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#a43700]">
+              <span className="material-symbols-outlined text-[17px]">enhanced_encryption</span>
+              <span>
+                {lang === 'mr'
+                  ? 'खाजगी पावती स्थिती ट्रॅकर (Private Donor Payment Status Tracker)'
+                  : 'Private Donor Payment Status Tracker (Zero-PII Capability Lookup)'}
+              </span>
+            </div>
+            <h3 className="text-base font-extrabold text-[#171c23]">
+              {lang === 'mr'
+                ? 'पेमेंट संदर्भ किंवा विनंती क्रमांक आणि मोबाईल क्रमांक टाकून स्थिती तपासा'
+                : 'Check status using your payment reference or request number and mobile number.'}
+            </h3>
+            <p className="text-xs text-[#5a4138]">
+              {lang === 'mr'
+                ? 'गोपनीयतेसाठी अचूक संदर्भ किंवा विनंती क्रमांक आणि मोबाईल क्रमांक एकत्र आवश्यक आहेत.'
+                : 'For privacy, the exact reference or request number and mobile number are both needed.'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handlePrivateLookup} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-5">
+            <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
+              {lang === 'mr' ? 'पेमेंट संदर्भ किंवा विनंती क्रमांक *' : 'Payment reference or request number *'}
+            </label>
+            <input
+              type="text"
+              required
+              value={trackUtr}
+              aria-label={lang === 'mr' ? 'पावती ट्रॅकिंग संदर्भ' : 'Receipt tracking reference'}
+              onChange={(e) => setTrackUtr(e.target.value)}
+              placeholder={lang === 'mr' ? 'पेमेंट संदर्भ किंवा REQ क्रमांक' : 'Payment reference or REQ number'}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-[#fcfbf7] font-mono text-xs"
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
+              {lang === 'mr' ? '१०-अंकी मोबाईल क्रमांक *' : '10-Digit Mobile No. *'}
+            </label>
+            <input
+              type="tel"
+              required
+              inputMode="numeric"
+              value={trackPhone}
+              aria-label={lang === 'mr' ? 'ट्रॅकिंग मोबाईल क्रमांक' : 'Tracking mobile number'}
+              onChange={(e) => setTrackPhone(e.target.value)}
+              placeholder={lang === 'mr' ? 'उदा. 9820012345' : 'e.g., 9820012345'}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-[#fcfbf7] font-mono text-xs"
+            />
+          </div>
+          <div className="sm:col-span-3 flex items-end">
+            <button
+              type="submit"
+              disabled={isChecking}
+              className="w-full min-h-[44px] py-2 px-4 rounded-xl bg-[#a43700] hover:bg-[#802a00] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {isChecking && (
+                <span className="material-symbols-outlined animate-spin text-[16px]">
+                  progress_activity
+                </span>
+              )}
+              <span>
+                {isChecking
+                  ? lang === 'mr'
+                    ? 'शोधत आहे...'
+                    : 'Checking...'
+                  : lang === 'mr'
+                  ? 'स्थिती तपासा'
+                  : 'Check Status'}
+              </span>
+            </button>
+          </div>
+        </form>
+
+        {trackError && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-[#ffdad6] text-[#93000a] text-xs font-semibold flex items-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px]">error</span>
+            <span>{trackError}</span>
+          </div>
+        )}
+      </div>
+
+      {!hasRecord ? (
+        <div className="bg-white rounded-2xl p-6 border border-[#efe8dc] shadow-xs text-center space-y-4">
+          <div className="w-14 h-14 rounded-full bg-[#ffdbcf] text-[#a43700] flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-[28px]">receipt_long</span>
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-[#171c23]">
+              {lang === 'mr'
+                ? 'वरील बॉक्समध्ये तुमचा संदर्भ/विनंती क्रमांक आणि मोबाईल नंबर टाका'
+                : 'Enter your reference or request number and mobile number above.'}
+            </h2>
+            <p className="text-xs text-[#5a4138] max-w-md mx-auto">
+              {lang === 'mr'
+                ? 'नवीन वर्गणी देण्यासाठी व UPI स्क्रीनशॉट अपलोड करण्यासाठी "वर्गणी व सेवा" पृष्ठावर जा.'
+                : 'To contribute Vargani and upload a UPI screenshot without creating an account, open the Donate Vargani page.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('donate')}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer"
+            >
+              {lang === 'mr' ? 'वर्गणी व UPI स्क्रीनशॉट पाठवा' : 'Contribute Vargani via UPI QR'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('ledger')}
+              className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#e2d9cc] text-xs font-bold text-[#171c23] cursor-pointer"
+            >
+              {lang === 'mr' ? 'सार्वजनिक पारदर्शक ताळेबंद पहा' : 'View Public Ledger'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Live Status Banner */}
+          <div
+            className={`rounded-2xl p-5 border-2 shadow-sm ${
+              isVerified
+                ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                : isRejected
+                ? 'bg-[#ffdad6]/50 border-[#ba1a1a] text-[#93000a]'
+                : isClarificationRequested
+                ? 'bg-amber-50 border-amber-600 text-amber-950'
+                : 'bg-[#fff8e1] border-[#feb300] text-[#281900]'
+            }`}
+          >
+            <div className="flex items-start gap-3.5">
+              <div
+                className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                  isVerified
+                    ? 'bg-emerald-600 text-white'
+                    : isRejected
+                    ? 'bg-[#ba1a1a] text-white'
+                    : isClarificationRequested
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-[#feb300] text-[#281900]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[26px]">
+                  {isVerified
+                    ? 'verified'
+                    : isRejected
+                    ? 'error'
+                    : isClarificationRequested
+                    ? 'help_center'
+                    : 'hourglass_top'}
+                </span>
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-extrabold uppercase tracking-wider">
+                  {isVerified
+                    ? lang === 'mr'
+                      ? 'पडताळणी पूर्ण • अधिकृत सशुल्क पावती तयार (Verified Paid Pavti Issued)'
+                      : 'Verified by Admin • Official Paid Pavti Issued'
+                    : isRejected
+                    ? lang === 'mr'
+                      ? 'पडताळणी नाकारली • कृपया खजिनदार कारण तपासा (Payment Rejected)'
+                      : 'Verification Rejected • Please Check Treasurer Reason'
+                    : isClarificationRequested
+                    ? lang === 'mr'
+                      ? 'खजिनदारांनी स्पष्टीकरण मागवले आहे • Clarification Requested by Admin'
+                      : 'Clarification Requested by Admin • Please Review Treasurer Note'
+                    : lang === 'mr'
+                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                    : 'Payment Submitted - Awaiting Admin Verification'}
+                </span>
+                <h2 className="text-xl font-bold">
+                  {isVerified
+                    ? lang === 'mr'
+                      ? 'तुमची देणगी खजिनदारांनी बँक खात्यात तपासून प्रमाणित केली आहे!'
+                      : 'Your Vargani has been reconciled in the bank statement and verified!'
+                    : isRejected
+                    ? lang === 'mr'
+                      ? 'तुमची UPI नोंद बँक खात्यातील नोंदीशी जुळली नाही'
+                      : 'Your UPI submission could not be matched in the bank statement'
+                    : isClarificationRequested
+                    ? lang === 'mr'
+                      ? 'खजिनदारांना तुमच्या पेमेंट पुराव्याबाबत अतिरिक्त स्पष्टीकरण हवे आहे'
+                      : 'The Treasurer has requested clarification regarding your payment proof'
+                    : lang === 'mr'
+                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                    : 'Payment Submitted - Awaiting Admin Verification'}
+                </h2>
+                <p className="text-xs leading-relaxed opacity-90">
+                  {isVerified
+                    ? lang === 'mr'
+                      ? 'तुम्ही आता तुमची अधिकृत डिजिटल पावती (PDF) डाउनलोड करू शकता.'
+                      : 'You can now view and download your official verified Digital Pavti PDF.'
+                    : isRejected || isClarificationRequested
+                    ? effectiveAdminNote ||
+                      (lang === 'mr'
+                        ? 'कृपया खजिनदार कार्यालयाशी संपर्क साधा किंवा स्पष्ट स्क्रीनशॉटसह पुन्हा नोंदवा.'
+                        : 'Please check the recorded reason below or submit a clear screenshot.')
+                    : lang === 'mr'
+                    ? 'महत्त्वाची सूचना: मंडळाचे खजिनदार बँक/UPI खात्यात प्रत्यक्षात रक्कम जमा झाल्याची स्वतंत्र पडताळणी करतील. त्यानंतरच ही पावती "प्रमाणित (Paid)" होईल आणि सार्वजनिक ताळेबंदात समाविष्ट केली जाईल.'
+                    : 'Important: Your submission remains pending until an authorized Mandal administrator independently verifies the actual credit in the Mandal bank/UPI statement. Only then is a Paid Pavti generated and added to verified totals.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Receipt Submitted Card matching receipt_submitted/code.html */}
+          <div className="bg-white rounded-2xl border border-[#efe8dc] shadow-md overflow-hidden">
+            <div className="bg-gradient-to-r from-[#a43700] to-[#cd4700] p-5 text-white text-center space-y-1">
+              <div className="text-xs font-semibold text-[#ffdeac]">
+                {lang === 'mr' ? 'खाजगी देणगी पावती नोंद तपशील' : 'Private Vargani Submission Summary'}
+              </div>
+              <h3 className="text-xl font-bold">
+                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              </h3>
+              <p className="text-xs text-[#ffdbcf]">
+                {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} •{' '}
+                {mandalConfig.regNumber}
+              </p>
+              <div className="pt-1 text-xs font-bold text-[#ffdeac]">॥ गणपती बाप्पा मोरया ॥</div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#f8f5ee] p-3.5 rounded-xl border border-[#e4d8c5]">
+                <div>
+                  <div className="text-[11px] text-[#5a4138]">
+                    {lang === 'mr' ? 'संदर्भ / पावती क्र.' : 'Tracking / Pavti No.'}
+                  </div>
+                  <div className="font-mono font-bold text-sm text-[#171c23]">
+                    #{matchedVerified?.pavtiNumber || effectivePavtiNo}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] text-[#5a4138]">
+                    {lang === 'mr' ? 'पडताळणी स्थिती (Status)' : 'Verification Status'}
+                  </div>
+                  <div
+                    className={`text-xs font-bold ${
+                      isVerified
+                        ? 'text-emerald-700'
+                        : isRejected
+                        ? 'text-[#ba1a1a]'
+                        : isClarificationRequested
+                        ? 'text-amber-800'
+                        : 'text-amber-700'
+                    }`}
+                  >
+                    {isVerified
+                      ? lang === 'mr'
+                        ? '✓ खजिनदार प्रमाणित (Verified Paid)'
+                        : '✓ Verified Paid Pavti'
+                      : isRejected
+                      ? lang === 'mr'
+                        ? '✕ नाकारले (Rejected)'
+                        : '✕ Rejected'
+                      : isClarificationRequested
+                      ? lang === 'mr'
+                        ? '⚠️ स्पष्टीकरण आवश्यक (Clarification Requested)'
+                        : '⚠️ Clarification Requested'
+                      : lang === 'mr'
+                      ? '⏳ पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                      : '⏳ Payment Submitted - Awaiting Admin Verification'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-sm border-b border-[#efe8dc] pb-4">
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#5a4138]">
+                    {lang === 'mr' ? 'देणगीदार / भाविक:' : 'Devotee Name:'}
+                  </span>
+                  <span className="font-bold text-[#171c23] text-right">{effectiveDonorName}</span>
+                </div>
+                {submission?.address && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#5a4138]">{lang === 'mr' ? 'पत्ता:' : 'Address:'}</span>
+                    <span className="font-medium text-[#171c23] text-right">
+                      {submission.address}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#5a4138]">
+                    {lang === 'mr' ? 'पेमेंट संदर्भ:' : 'Payment reference:'}
+                  </span>
+                  <span className="font-mono font-bold text-[#802a00]">
+                    {liveTrackingDoc?.utrMasked || submission?.utrReference || 'N/A'}
+                  </span>
+                </div>
+                {effectiveVerifiedBy && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#5a4138]">
+                      {lang === 'mr' ? 'पडताळणी अधिकारी:' : 'Reviewed By:'}
+                    </span>
+                    <span className="font-semibold text-[#171c23]">{effectiveVerifiedBy}</span>
+                  </div>
+                )}
+                {effectiveAdminNote && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#5a4138]">
+                      {lang === 'mr' ? 'खजिनदार शेरा:' : 'Treasurer Note:'}
+                    </span>
+                    <span className="font-medium text-[#802a00] text-right">
+                      {effectiveAdminNote}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Total Monetary Amount */}
+              <div className="bg-[#fff8e1] rounded-xl p-4 border border-[#ffb300] flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-[#604100]">
+                    {lang === 'mr'
+                      ? 'एकूण वर्गणी रक्कम (Submitted Total)'
+                      : 'Submitted Vargani Amount'}
+                  </div>
+                  <div className="text-xs text-[#5a4138] mt-0.5">
+                    {amountToWords(effectiveAmount, lang)}
+                  </div>
+                </div>
+                <div className="text-2xl font-extrabold tabular-nums text-[#a43700]">
+                  {formatINR(effectiveAmount, lang)} /-
+                </div>
+              </div>
+
+              {/* Breakdown List */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-[#5a4138] uppercase tracking-wider">
+                  {lang === 'mr'
+                    ? 'निधी वर्गीकरण तपशील (Seva Allocation Breakdown):'
+                    : 'Seva Allocation Breakdown:'}
+                </h4>
+                <div className="divide-y divide-[#efe8dc] text-xs bg-[#fcfbf7] rounded-xl border border-[#efe8dc] px-3.5">
+                  {effectiveAllocPooja > 0 && (
+                    <div className="py-2.5 flex justify-between items-center">
+                      <span className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[16px] text-[#a43700]">
+                          water_drop
+                        </span>
+                        <span>
+                          {lang === 'mr' ? 'पूजा व अभिषेक सेवा' : 'Pooja & Abhishek Seva'}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {formatINR(effectiveAllocPooja, lang)}
+                      </span>
+                    </div>
+                  )}
+                  {effectiveAllocPrasad > 0 && (
+                    <div className="py-2.5 flex justify-between items-center">
+                      <span className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[16px] text-[#a43700]">
+                          bakery_dining
+                        </span>
+                        <span>
+                          {lang === 'mr' ? 'प्रसाद व मोदक नैवेद्य' : 'Prasad & Modak Naivedya'}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {formatINR(effectiveAllocPrasad, lang)}
+                      </span>
+                    </div>
+                  )}
+                  {effectiveAllocCultural > 0 && (
+                    <div className="py-2.5 flex justify-between items-center">
+                      <span className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[16px] text-[#a43700]">
+                          theater_comedy
+                        </span>
+                        <span>
+                          {lang === 'mr'
+                            ? 'सांस्कृतिक कार्यक्रम व स्पर्धा'
+                            : 'Cultural & Bal Spardha'}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {formatINR(effectiveAllocCultural, lang)}
+                      </span>
+                    </div>
+                  )}
+                  {effectiveAllocMandap > 0 && (
+                    <div className="py-2.5 flex justify-between items-center">
+                      <span className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[16px] text-[#a43700]">
+                          lightbulb
+                        </span>
+                        <span>
+                          {lang === 'mr'
+                            ? 'देखावा व मंडप रोषणाई'
+                            : 'Mandap & Floral Illumination'}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {formatINR(effectiveAllocMandap, lang)}
+                      </span>
+                    </div>
+                  )}
+                  {effectiveAllocMiravnuk > 0 && (
+                    <div className="py-2.5 flex justify-between items-center">
+                      <span className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[16px] text-[#a43700]">
+                          music_note
+                        </span>
+                        <span>
+                          {lang === 'mr'
+                            ? `विसर्जन मिरवणूक (${effectiveMiravnukSub})`
+                            : `Visarjan Miravnuk (${effectiveMiravnukSub})`}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {formatINR(effectiveAllocMiravnuk, lang)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                {matchedVerified ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectPavtiAndOpen(matchedVerified)}
+                    className="w-full min-h-[46px] py-3 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">download</span>
+                    <span>
+                      {lang === 'mr'
+                        ? `अधिकृत प्रमाणित पावती #${matchedVerified.pavtiNumber} उघडा व डाउनलोड करा`
+                        : `Open & Download Verified Digital Pavti #${matchedVerified.pavtiNumber}`}
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('ledger')}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#e2d9cc] text-xs font-bold text-[#171c23] hover:bg-[#f8f5ee] cursor-pointer"
+                    >
+                      {lang === 'mr'
+                        ? 'सार्वजनिक पारदर्शक ताळेबंद पहा'
+                        : 'View Public Transparency Ledger'}
+                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onClearRecentSubmission && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClearRecentSubmission();
+                            setActiveTokenHash('');
+                            setLiveTrackingDoc(null);
+                            setTrackUtr('');
+                            setTrackPhone('');
+                          }}
+                          className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-xs font-bold text-[#5a4138] hover:bg-neutral-100 cursor-pointer"
+                        >
+                          {lang === 'mr' ? 'स्थानिक सत्र साफ करा' : 'Clear Local Session'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('donate')}
+                        className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#a43700] text-white text-xs font-bold hover:bg-[#802a00] cursor-pointer"
+                      >
+                        {lang === 'mr' ? 'नवीन वर्गणी पाठवा' : 'Submit Another Vargani'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};

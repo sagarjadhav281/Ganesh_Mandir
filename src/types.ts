@@ -1,0 +1,277 @@
+export type Language = 'mr' | 'en';
+
+export type AppTab =
+  | 'overview'       // desktop_responsive_view
+  | 'donate'         // ganesh_utsav_vargani_pavti_flow + donate_vargani_miravnuk_seva_1 & 2
+  | 'submitted'      // receipt_submitted (private donor tracking + verification status)
+  | 'digital_pavti'  // digital_pavti (verified receipt view + PDF print/share)
+  | 'blank_pavti'    // blank_pavti (printable blank form + admin counter cash/in-kind entry)
+  | 'ledger'         // read_only_donation_ledger (public transparency ledger)
+  | 'kharch'         // kharch_management + add_kharch_form
+  | 'pending_queue'  // pending_pavti (admin UPI verification queue + pledged receivables)
+  | 'feedback'       // x_feedback_form
+  | 'admin';         // admin_only_login + committee settings
+
+export interface MandalConfig {
+  mandalNameMr: string;
+  mandalNameEn: string;
+  regNumber: string;
+  addressMr: string;
+  addressEn: string;
+  festivalYear: string;
+  upiId: string;
+  treasurerName: string;
+  helplinePhone: string;
+  cashCollectors: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface AdminMember {
+  uid: string;
+  email: string;
+  displayName: string;
+  designation: string;
+  createdAt?: unknown;
+}
+
+export interface DonationSubmission {
+  id: string;
+  pavtiNumber: string;
+  donorName: string;
+  address: string;
+  phone: string;
+  gotra: string;
+  publicDisplayConsent?: boolean;
+  donationType: 'monetary' | 'in_kind' | 'combined';
+  paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind' | 'pledge';
+  amount: number;
+  allocPooja: number;
+  allocPrasad: number;
+  allocCultural: number;
+  allocMandap: number;
+  allocMiravnuk: number;
+  miravnukSubType: string;
+  inKindItemName: string;
+  inKindQuantity: string;
+  inKindEstimatedValue: number;
+  inKindCategory: 'none' | 'grains' | 'flowers' | 'pooja_silver' | 'other';
+  utrReference: string;
+  proofId: string;
+  trackingTokenHash: string;
+  status:
+    | 'pending_verification'
+    | 'clarification_requested'
+    | 'verified'
+    | 'rejected'
+    | 'pledged_pending'
+    | 'pledged_overdue';
+  dueDate: string;
+  adminNote: string;
+  verifiedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface DonationTracking {
+  trackingTokenHash: string;
+  submissionId: string;
+  pavtiNumber: string;
+  donorName: string;
+  amount: number;
+  allocPooja: number;
+  allocPrasad: number;
+  allocCultural: number;
+  allocMandap: number;
+  allocMiravnuk: number;
+  miravnukSubType: string;
+  utrMasked: string;
+  status: 'pending_verification' | 'clarification_requested' | 'verified' | 'rejected';
+  adminNote: string;
+  verifiedBy: string;
+  publicDonationId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface VerifiedUtrLock {
+  utrKey: string;
+  utrReference: string;
+  submissionId: string;
+  publicDonationId: string;
+  pavtiNumber: string;
+  donorName: string;
+  amount: number;
+  verifiedBy: string;
+  verifiedByUid: string;
+  createdAt?: unknown;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  submissionId: string;
+  pavtiNumber: string;
+  donorName: string;
+  amount: number;
+  utrReference: string;
+  action:
+    | 'APPROVE_PAYMENT'
+    | 'REJECT_PAYMENT'
+    | 'REQUEST_CLARIFICATION'
+    | 'RECORD_COUNTER_PAVTI'
+    | 'SETTLE_PLEDGE'
+    | 'PARTIAL_PLEDGE_PAYMENT'
+    | 'RECORD_EXPENSE'
+    | 'UPDATE_EXPENSE_STATUS';
+  previousStatus: string;
+  newStatus: string;
+  reason: string;
+  actorUid: string;
+  actorEmail: string;
+  actorName: string;
+  createdAt?: unknown;
+}
+
+export interface PublicDonation {
+  id: string;
+  pavtiNumber: string;
+  donorName: string;
+  address: string;
+  gotra: string;
+  publicDisplayConsent?: boolean;
+  donationType: 'monetary' | 'in_kind' | 'combined';
+  paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind';
+  amount: number;
+  allocPooja: number;
+  allocPrasad: number;
+  allocCultural: number;
+  allocMandap: number;
+  allocMiravnuk: number;
+  miravnukSubType: string;
+  inKindItemName: string;
+  inKindQuantity: string;
+  inKindEstimatedValue: number;
+  inKindCategory: 'none' | 'grains' | 'flowers' | 'pooja_silver' | 'other';
+  verifiedBy: string;
+  createdAt?: unknown;
+}
+
+/**
+ * Metadata-only document stored in PostgreSQL /paymentProofs/{proofId}.
+ * Binary image data is NEVER stored inside PostgreSQL documents.
+ */
+export interface PaymentProof {
+  id: string;
+  storagePath: string;
+  storageProvider: 'postgresql_bytea';
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  sizeBytes: number;
+  sha256Hash: string;
+  purpose: 'upi_screenshot' | 'expense_bill';
+  createdAt?: unknown;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  voucherNumber: string;
+  title: string;
+  category: 'mandap' | 'mahaprasad' | 'miravnuk' | 'sound_lights' | 'pooja' | 'security' | 'misc';
+  amount: number;
+  vendorName: string;
+  paymentMode: 'upi' | 'cash' | 'bank_transfer' | 'cheque';
+  status: 'paid' | 'approved_unpaid' | 'approved' | 'pending_approval';
+  proofId: string;
+  recordedBy: string;
+  expenseDate: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface QueueMetrics {
+  pendingUpiAmount: number;
+  pendingUpiCount: number;
+  outstandingPledgesAmount: number;
+  outstandingPledgesCount: number;
+  updatedAt?: unknown;
+}
+
+export interface DevoteeFeedback {
+  id: string;
+  rating: number;
+  topic:
+    | 'darshan_queue'
+    | 'mahaprasad_cleanliness'
+    | 'security_cctv'
+    | 'senior_children'
+    | 'sound_traffic'
+    | 'appreciation_other';
+  devoteeType: 'local_resident' | 'visiting_devotee' | 'donor' | 'senior_citizen';
+  devoteeName: string;
+  contactPhone: string;
+  message: string;
+  status: 'new' | 'acknowledged' | 'resolved';
+  createdAt?: unknown;
+}
+
+export const LEGACY_DEFAULT_MANDAL_NAME_MR = 'श्री सार्वजनिक गणेशोत्सव मंडळ';
+export const LEGACY_DEFAULT_MANDAL_NAME_EN = 'Shree Sarvajanik Ganeshotsav Mandal';
+
+export const DEFAULT_MANDAL_CONFIG: MandalConfig = {
+  cashCollectors: '',
+  mandalNameMr: 'अखिल साईनाथनगर विकास मित्र मंडळ',
+  mandalNameEn: 'Akhil Sainathnager Vikas Mitra Mandal',
+  regNumber: 'नोंदणी क्र. प्रशासकीय कक्षात जोडा',
+  addressMr: 'मंडळाचा अधिकृत पत्ता प्रशासकीय कक्षात जोडा',
+  addressEn: 'Configure Official Mandal Address in Admin Settings',
+  festivalYear: '२०२६',
+  upiId: '',
+  treasurerName: 'अधिकृत खजिनदार (Authorized Treasurer)',
+  helplinePhone: 'प्रशासकीय सेटिंगमध्ये जोडा',
+};
+
+export function normalizeMandalConfig(raw?: Partial<MandalConfig> | null): MandalConfig {
+  const merged: MandalConfig = {
+    ...DEFAULT_MANDAL_CONFIG,
+    ...(raw || {}),
+  };
+  const cleanMr = (merged.mandalNameMr || '').trim();
+  const cleanEn = (merged.mandalNameEn || '').trim();
+
+  return {
+    ...merged,
+    mandalNameMr:
+      !cleanMr || cleanMr === LEGACY_DEFAULT_MANDAL_NAME_MR
+        ? DEFAULT_MANDAL_CONFIG.mandalNameMr
+        : cleanMr,
+    mandalNameEn:
+      !cleanEn || cleanEn === LEGACY_DEFAULT_MANDAL_NAME_EN
+        ? DEFAULT_MANDAL_CONFIG.mandalNameEn
+        : cleanEn,
+  };
+}
+
+export function isOfficialUpiConfigured(upiId: string | undefined): boolean {
+  const clean = (upiId || '').trim().toLowerCase();
+  if (!clean) return false;
+  // Reject sample/placeholder Stitch UPI IDs unless replaced by real Mandal UPI VPA
+  if (
+    clean === 'ssgmmandal.pune@sbi' ||
+    clean === 'example@upi' ||
+    clean === 'test@upi' ||
+    clean === 'sample@upi'
+  ) {
+    return false;
+  }
+  return /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(clean);
+}
+
+export function isOfficialSettingsComplete(config: MandalConfig): boolean {
+  return Boolean(config.mandalNameMr?.trim() && config.mandalNameEn?.trim() &&
+    config.festivalYear?.trim() &&
+    config.regNumber?.trim() && config.regNumber !== DEFAULT_MANDAL_CONFIG.regNumber &&
+    config.addressMr?.trim() && config.addressMr !== DEFAULT_MANDAL_CONFIG.addressMr &&
+    config.addressEn?.trim() && config.addressEn !== DEFAULT_MANDAL_CONFIG.addressEn &&
+    isOfficialUpiConfigured(config.upiId));
+}
+

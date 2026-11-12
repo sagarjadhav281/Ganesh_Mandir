@@ -1,0 +1,45 @@
+name: Ganesh Mandir PostgreSQL CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    name: TypeScript, PostgreSQL Tests, API Security & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: PostgreSQL migration tests
+        run: npm test
+
+      - name: API validation and security tests
+        run: node --import tsx scripts/api.check.mjs
+
+      - name: Production build
+        run: npm run build

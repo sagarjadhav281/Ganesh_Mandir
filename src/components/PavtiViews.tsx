@@ -1,0 +1,1351 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Language,
+  MandalConfig,
+  PublicDonation,
+  DonationSubmission,
+  AppTab,
+} from '../types';
+import {
+  formatINR,
+  amountToWords,
+  generateQrMatrix,
+  generateUniquePavtiNumber,
+  getFestivalYearAscii,
+} from '../utils/helpers';
+import {
+  downloadOfficialPavtiPdf,
+  downloadBlankPavtiPdf,
+} from '../utils/pdfGenerator';
+
+interface DigitalPavtiProps {
+  lang: Language;
+  mandalConfig: MandalConfig;
+  verifiedDonations: PublicDonation[];
+  selectedPavti: PublicDonation | null;
+  onSelectPavti: (pavti: PublicDonation) => void;
+  onNavigate: (tab: AppTab) => void;
+  showToast: (msg: string) => void;
+}
+
+/**
+ * Recreates `digital_pavti` Stitch screen (`digital_pavti/code.html`):
+ * - Verified Digital Pavti with scalloped border, 100% Devotee Choice itemized Seva breakdown,
+ *   real downloadable binary `.pdf` Pavti file, print-ready A4 layout, and WhatsApp text copy.
+ */
+export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
+  lang,
+  mandalConfig,
+  verifiedDonations,
+  selectedPavti,
+  onSelectPavti,
+  onNavigate,
+  showToast,
+}) => {
+  const activePavti = selectedPavti || verifiedDonations[0] || null;
+
+  const qrMatrix = useMemo(() => {
+    const payload = activePavti
+      ? `ASVMM-VERIFIED|PAVTI:${activePavti.pavtiNumber}|DONOR:${activePavti.donorName}|AMT:${activePavti.amount}`
+      : 'ASVMM-VERIFIED';
+    return generateQrMatrix(payload, 21);
+  }, [activePavti]);
+
+  const handleDownloadPdf = () => {
+    if (!activePavti) return;
+    downloadOfficialPavtiPdf(activePavti, mandalConfig, lang);
+    showToast(
+      lang === 'mr'
+        ? `अधिकृत डिजिटल पावती #${activePavti.pavtiNumber}.pdf डाउनलोड झाली!`
+        : `Official Digital Pavti #${activePavti.pavtiNumber}.pdf downloaded!`
+    );
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleShareWhatsAppText = async () => {
+    if (!activePavti) return;
+    const text =
+      lang === 'mr'
+        ? `🙏 *${mandalConfig.mandalNameMr}* (${mandalConfig.festivalYear})\n` +
+          `✅ *अधिकृत प्रमाणित डिजिटल पावती*\n` +
+          `पावती क्र.: #${activePavti.pavtiNumber}\n` +
+          `देणगीदार: ${activePavti.donorName}\n` +
+          (activePavti.amount > 0
+            ? `प्रमाणित रक्कम: ${formatINR(activePavti.amount, 'mr')} (${amountToWords(
+                activePavti.amount,
+                'mr'
+              )})\n`
+            : '') +
+          (activePavti.inKindItemName
+            ? `वस्तू देणगी: ${activePavti.inKindItemName} (${activePavti.inKindQuantity})\n`
+            : '') +
+          `पडताळणी: ${activePavti.verifiedBy}\n|| गणपती बाप्पा मोरया ||`
+        : `🙏 *${mandalConfig.mandalNameEn}* (${mandalConfig.festivalYear})\n` +
+          `✅ *Official Verified Digital Pavti*\n` +
+          `Receipt No: #${activePavti.pavtiNumber}\n` +
+          `Donor: ${activePavti.donorName}\n` +
+          `Verified Amount: ${formatINR(activePavti.amount, 'en')}\n` +
+          `Verified By: ${activePavti.verifiedBy}`;
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(
+        lang === 'mr'
+          ? 'व्हॉट्सॲप शेअरिंगसाठी पावती तपशील कॉपी केला गेला!'
+          : 'Verified Pavti summary copied for WhatsApp sharing!'
+      );
+    } catch {
+      showToast(lang === 'mr' ? 'पावती तयार आहे' : 'Pavti ready');
+    }
+  };
+
+  if (!activePavti) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12 text-center space-y-4">
+        <div className="bg-white rounded-3xl p-8 border border-[#efe8dc] space-y-3">
+          <span className="material-symbols-outlined text-[42px] text-[#a43700]">
+            receipt_long
+          </span>
+          <h2 className="text-xl font-extrabold text-[#171c23]">
+            {lang === 'mr'
+              ? 'अद्याप कोणतीही प्रमाणित डिजिटल पावती उपलब्ध नाही'
+              : 'No Verified Digital Pavti Selected'}
+          </h2>
+          <p className="text-xs text-[#5a4138]">
+            {lang === 'mr'
+              ? 'खजिनदारांनी बँक स्टेटमेंट किंवा रोख पडताळणी केल्यानंतरच अधिकृत डिजिटल पावती तयार होते.'
+              : 'An official Digital Pavti is generated only after Treasurer bank/cash verification.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('donate')}
+            className="px-5 py-2.5 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer"
+          >
+            {lang === 'mr' ? 'नवीन देणगी नोंदवा' : 'Make a Donation'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isInKindOnly = activePavti.donationType === 'in_kind';
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left 4 Columns (no-print): Selector of Verified Pavtis */}
+        <div className="no-print lg:col-span-4 space-y-4">
+          <div className="bg-white rounded-2xl p-4 border border-[#efe8dc] shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#171c23]">
+                {lang === 'mr'
+                  ? 'प्रमाणित डिजिटल पावत्या (Verified Pavtis)'
+                  : 'Verified Digital Pavtis'}
+              </h3>
+              <span className="text-xs font-bold text-emerald-700">
+                {verifiedDonations.length} {lang === 'mr' ? 'पावत्या' : 'Receipts'}
+              </span>
+            </div>
+
+            <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+              {verifiedDonations.map((item) => {
+                const isSelected = item.id === activePavti.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectPavti(item)}
+                    className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#fff8e1] border-[#e65100] shadow-2xs'
+                        : 'bg-[#fcfbf7] border-[#e4d8c5] hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#5a4138]">
+                      <span>#{item.pavtiNumber}</span>
+                      <span className="text-emerald-700 font-bold">✓ VERIFIED</span>
+                    </div>
+                    <div className="font-bold text-xs text-[#171c23] truncate mt-0.5">
+                      {item.donorName}
+                    </div>
+                    <div className="flex items-center justify-between mt-1">
+                      <span className="text-[11px] text-[#5a4138]">
+                        {item.paymentMode === 'upi_qr'
+                          ? 'UPI QR'
+                          : item.paymentMode === 'cash'
+                          ? 'रोख (Cash)'
+                          : item.paymentMode === 'cheque'
+                          ? 'धनादेश (Cheque)'
+                          : 'वस्तू दान (In-Kind)'}
+                      </span>
+                      <span className="text-xs font-extrabold text-[#a43700] tabular-nums">
+                        {item.donationType === 'in_kind'
+                          ? item.inKindQuantity
+                          : formatINR(item.amount, lang)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Action Buttons: Real PDF Download, Print, WhatsApp Share */}
+          <div className="bg-white rounded-2xl p-4 border border-[#efe8dc] space-y-2.5">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#a43700] to-[#e65100] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                picture_as_pdf
+              </span>
+              <span>
+                {lang === 'mr'
+                  ? `पावती PDF फाईल डाउनलोड करा (Pavti_${activePavti.pavtiNumber}.pdf)`
+                  : `Download Official PDF (Pavti_${activePavti.pavtiNumber}.pdf)`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="w-full py-2.5 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf] border border-[#e4d8c5] text-[#802a00] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">print</span>
+              <span>
+                {lang === 'mr'
+                  ? 'पावती थेट प्रिंट करा (Print A4 Receipt)'
+                  : 'Print Official Pavti'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareWhatsAppText}
+              className="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">share</span>
+              <span>
+                {lang === 'mr'
+                  ? 'व्हॉट्सॲप मजकूर कॉपी करा (Copy for WhatsApp)'
+                  : 'Copy Verified Summary for WhatsApp'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right 8 Columns: Official Scalloped Digital Pavti Certificate */}
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-3xl overflow-hidden border-2 border-[#e4d8c5] shadow-xl">
+            {/* Top Scalloped Edge */}
+            <div className="scallop-top" />
+
+            {/* Ceremonial Saffron Header */}
+            <div className="bg-gradient-to-b from-[#a43700] to-[#c94600] text-white p-6 md:p-8 text-center space-y-2 border-b-4 border-[#feb300]">
+              <div className="text-xs font-bold text-[#ffdeac] tracking-widest">
+                || श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव {mandalConfig.festivalYear}
+              </div>
+              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              </h1>
+              <p className="text-xs text-[#ffdbcf]">
+                {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} • नोंदणी
+                क्र.: {mandalConfig.regNumber}
+              </p>
+
+              <div className="pt-2 flex items-center justify-center gap-3 text-xs font-extrabold text-[#ffdeac]">
+                <span className="flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[16px] text-[#feb300]">
+                    verified
+                  </span>
+                  <span>
+                    {lang === 'mr'
+                      ? 'अधिकृत प्रमाणित डिजिटल पावती'
+                      : 'OFFICIAL VERIFIED DIGITAL PAVTI'}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* Receipt Body */}
+            <div className="p-6 md:p-8 space-y-6 bg-[#fcfbf7]">
+              {/* Top Meta Row */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#e4d8c5]">
+                <div>
+                  <span className="text-xs text-[#5a4138] block">
+                    {lang === 'mr' ? 'अद्वितीय पावती क्रमांक (Unique Receipt No.)' : 'Unique Receipt No.'}
+                  </span>
+                  <span className="font-mono text-base font-extrabold text-[#a43700]">
+                    #{activePavti.pavtiNumber}
+                  </span>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-xs text-[#5a4138] block">
+                    {lang === 'mr' ? 'पेमेंट माध्यम व स्थिती' : 'Payment Mode & Status'}
+                  </span>
+                  <span className="text-xs font-extrabold text-emerald-700">
+                    {activePavti.paymentMode === 'upi_qr'
+                      ? lang === 'mr'
+                        ? '✓ UPI QR (बँक स्टेटमेंट प्रमाणित)'
+                        : '✓ UPI QR (Bank Statement Verified)'
+                      : activePavti.paymentMode === 'cash'
+                      ? lang === 'mr'
+                        ? '✓ रोख जमा (Counter Cash Verified)'
+                        : '✓ Counter Cash Verified'
+                      : activePavti.paymentMode === 'cheque'
+                      ? lang === 'mr'
+                        ? '✓ धनादेश (Cheque Verified)'
+                        : '✓ Cheque Verified'
+                      : lang === 'mr'
+                      ? '✓ वस्तू / जिन्नस सेवा (In-Kind Verified)'
+                      : '✓ In-Kind Seva Verified'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Donor Citation */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white p-5 rounded-2xl border border-[#efe8dc]">
+                <div className="space-y-1">
+                  <span className="text-xs font-bold text-[#5a4138]">
+                    {lang === 'mr'
+                      ? 'देणगीदाराचे नाव (Donor Name)'
+                      : 'Received with Gratitude From'}
+                  </span>
+                  <div className="text-lg font-extrabold text-[#171c23]">
+                    {activePavti.donorName}
+                  </div>
+                  <div className="text-xs text-[#5a4138]">{activePavti.address}</div>
+                </div>
+
+                <div className="space-y-1 md:text-right">
+                  <span className="text-xs font-bold text-[#5a4138]">
+                    {lang === 'mr' ? 'गोत्र / कौटुंबिक संकल्प' : 'Gotra / Family Sankalp'}
+                  </span>
+                  <div className="text-sm font-bold text-[#802a00]">
+                    {activePavti.gotra ||
+                      (lang === 'mr' ? 'संकल्प नोंदवलेला नाही' : 'General Blessing')}
+                  </div>
+                  {activePavti.miravnukSubType && (
+                    <div className="text-xs text-emerald-700 font-semibold">
+                      🎺 {activePavti.miravnukSubType}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 100% Devotee Choice Itemized Seva Table */}
+              {!isInKindOnly && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-extrabold text-[#802a00] uppercase tracking-wider">
+                      {lang === 'mr'
+                        ? '१००% भक्तांची पसंती — स्वतंत्र सेवा निधी वाटप'
+                        : '100% Devotee Choice — Strict Seva Allocation'}
+                    </h4>
+                    <span className="text-[11px] font-semibold text-emerald-700">
+                      {lang === 'mr'
+                        ? '✓ इतर कोणत्याही खर्चात वर्ग नाही'
+                        : '✓ Ring-fenced to chosen Seva'}
+                    </span>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-[#e4d8c5] divide-y divide-[#efe8dc]">
+                    {[
+                      {
+                        labelMr: '१. श्रींची पूजा व आरती (Pooja & Aarti)',
+                        labelEn: '1. Pooja & Daily Aarti',
+                        val: activePavti.allocPooja,
+                      },
+                      {
+                        labelMr: '२. महाप्रसाद व अन्नदान (Mahaprasad & Annadan)',
+                        labelEn: '2. Mahaprasad & Annadan',
+                        val: activePavti.allocPrasad,
+                      },
+                      {
+                        labelMr: '३. सांस्कृतिक व सामाजिक स्पर्धा (Cultural Events)',
+                        labelEn: '3. Cultural & Social Events',
+                        val: activePavti.allocCultural,
+                      },
+                      {
+                        labelMr: '४. मंडप व विद्युत रोषणाई (Mandap & Lighting)',
+                        labelEn: '4. Mandap & Decorative Lighting',
+                        val: activePavti.allocMandap,
+                      },
+                      {
+                        labelMr: `५. मिरवणूक सोहळा (Miravnuk${
+                          activePavti.miravnukSubType
+                            ? ` — ${activePavti.miravnukSubType}`
+                            : ''
+                        })`,
+                        labelEn: `5. Miravnuk Procession${
+                          activePavti.miravnukSubType
+                            ? ` (${activePavti.miravnukSubType})`
+                            : ''
+                        }`,
+                        val: activePavti.allocMiravnuk,
+                      },
+                    ].map((row) => (
+                      <div
+                        key={row.labelEn}
+                        className="px-4 py-2.5 flex items-center justify-between text-xs"
+                      >
+                        <span
+                          className={
+                            row.val > 0
+                              ? 'font-bold text-[#171c23]'
+                              : 'text-[#5a4138]/70'
+                          }
+                        >
+                          {lang === 'mr' ? row.labelMr : row.labelEn}
+                        </span>
+                        <span
+                          className={`tabular-nums font-bold ${
+                            row.val > 0 ? 'text-[#171c23]' : 'text-[#5a4138]/60'
+                          }`}
+                        >
+                          {formatINR(row.val, lang)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* In-Kind Item Box (if applicable) */}
+              {activePavti.inKindItemName && (
+                <div className="p-4 rounded-2xl bg-purple-50 border border-purple-200 space-y-1">
+                  <div className="text-xs font-bold text-purple-900">
+                    {lang === 'mr'
+                      ? '🎁 वस्तू / जिन्नस स्वरूप देणगी (In-Kind Material Contribution — रोख शिल्लकमध्ये समाविष्ट नाही)'
+                      : '🎁 In-Kind Material Contribution (Strictly Excluded from Cash Balance)'}
+                  </div>
+                  <div className="text-base font-extrabold text-[#171c23]">
+                    {activePavti.inKindItemName} —{' '}
+                    <span className="text-purple-800">{activePavti.inKindQuantity}</span>
+                  </div>
+                  {activePavti.inKindEstimatedValue > 0 && (
+                    <div className="text-xs text-[#5a4138]">
+                      {lang === 'mr' ? 'अंदाजित बाजारमूल्य:' : 'Estimated Value:'}{' '}
+                      {formatINR(activePavti.inKindEstimatedValue, lang)}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Grand Total Box + Verification QR + Authorised Treasurer Seal */}
+              <div className="p-5 rounded-2xl bg-[#fff8e1] border-2 border-[#feb300] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-[#802a00]">
+                    {isInKindOnly
+                      ? lang === 'mr'
+                        ? 'एकूण समर्पित वस्तू देणगी'
+                        : 'Total In-Kind Contribution'
+                      : lang === 'mr'
+                      ? 'एकूण प्रमाणित वर्गणी रक्कम'
+                      : 'Total Verified Vargani Received'}
+                  </div>
+                  <div className="text-3xl font-extrabold text-[#a43700] tabular-nums">
+                    {isInKindOnly
+                      ? activePavti.inKindQuantity
+                      : formatINR(activePavti.amount, lang)}
+                  </div>
+                  {!isInKindOnly && (
+                    <div className="text-xs font-bold text-[#5a4138]">
+                      {amountToWords(activePavti.amount, lang)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <svg
+                    viewBox={`0 0 ${qrMatrix.length} ${qrMatrix.length}`}
+                    className="w-16 h-16 bg-white p-1.5 rounded-xl border border-[#e2d9cc] shrink-0"
+                  >
+                    {qrMatrix.map((row, rIdx) =>
+                      row.map((cell, cIdx) =>
+                        cell ? (
+                          <rect
+                            key={`${rIdx}-${cIdx}`}
+                            x={cIdx}
+                            y={rIdx}
+                            width={1}
+                            height={1}
+                            fill="#171c23"
+                          />
+                        ) : null
+                      )
+                    )}
+                  </svg>
+
+                  <div className="text-right space-y-1">
+                    <div className="inline-block px-2.5 py-0.5 rounded border border-emerald-600 text-[10px] font-extrabold text-emerald-800 uppercase">
+                      DIGITAL SEAL VERIFIED
+                    </div>
+                    <div className="text-xs font-bold text-[#171c23]">
+                      {activePavti.verifiedBy}
+                    </div>
+                    <div className="text-[11px] text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'अधिकृत खजिनदार स्वाक्षरी'
+                        : 'Authorized Treasurer'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Scalloped Edge */}
+            <div className="scallop-bottom" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface BlankAndCounterProps {
+  lang: Language;
+  mandalConfig: MandalConfig;
+  verifiedDonations: PublicDonation[];
+  submissions: DonationSubmission[];
+  isAdmin: boolean;
+  onAdminRecordCounterDonation: (
+    data: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onNavigate: (tab: AppTab) => void;
+  showToast: (msg: string) => void;
+}
+
+/**
+ * Recreates `blank_pavti` Stitch screen (`blank_pavti/code.html`):
+ * 1. Printable Blank Pavti Form + Real Downloadable PDF Blank Pavti (`downloadBlankPavtiPdf`)
+ * 2. Admin-Only Counter Recording Form for Cash, Cheque, and In-Kind (Vastu/Grains/Silver) Donations
+ *    with guaranteed unique receipt numbers and strict separation of In-Kind vs Cash.
+ */
+export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
+  lang,
+  mandalConfig,
+  verifiedDonations,
+  submissions,
+  isAdmin,
+  onAdminRecordCounterDonation,
+  onNavigate,
+  showToast,
+}) => {
+  const [mode, setMode] = useState<'counter_entry' | 'blank_printable'>('counter_entry');
+
+  // Counter form state (privacy-by-default: publicDisplayConsent = false)
+  const [donorName, setDonorName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [gotra, setGotra] = useState('');
+  const [publicDisplayConsent, setPublicDisplayConsent] = useState<boolean>(false);
+  const [donationType, setDonationType] = useState<'monetary' | 'in_kind' | 'combined'>(
+    'monetary'
+  );
+  const [paymentMode, setPaymentMode] = useState<'cash' | 'cheque' | 'in_kind'>('cash');
+  const [amount, setAmount] = useState<number>(1001);
+  const [allocPooja, setAllocPooja] = useState<number>(251);
+  const [allocPrasad, setAllocPrasad] = useState<number>(350);
+  const [allocCultural, setAllocCultural] = useState<number>(100);
+  const [allocMandap, setAllocMandap] = useState<number>(150);
+  const [allocMiravnuk, setAllocMiravnuk] = useState<number>(150);
+  const [inKindItemName, setInKindItemName] = useState('');
+  const [inKindQuantity, setInKindQuantity] = useState('');
+  const [inKindEstimatedValue, setInKindEstimatedValue] = useState<number>(0);
+  const [inKindCategory, setInKindCategory] = useState<
+    'none' | 'grains' | 'flowers' | 'pooja_silver' | 'other'
+  >('grains');
+  const [chequeRef, setChequeRef] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
+  const nextUniquePavtiNumber = useMemo(
+    () =>
+      generateUniquePavtiNumber(
+        verifiedDonations,
+        submissions,
+        mandalConfig.festivalYear
+      ),
+    [verifiedDonations, submissions, mandalConfig.festivalYear]
+  );
+
+  const handleMonetaryTotalChange = (newAmt: number) => {
+    const clean = Math.max(0, Math.round(newAmt));
+    setAmount(clean);
+    const p1 = Math.round(clean * 0.25);
+    const p2 = Math.round(clean * 0.35);
+    const p3 = Math.round(clean * 0.1);
+    const p4 = Math.round(clean * 0.15);
+    const p5 = Math.max(0, clean - (p1 + p2 + p3 + p4));
+    setAllocPooja(p1);
+    setAllocPrasad(p2);
+    setAllocCultural(p3);
+    setAllocMandap(p4);
+    setAllocMiravnuk(p5);
+  };
+
+  const handleSaveCounterEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) {
+      showToast(
+        lang === 'mr'
+          ? 'रोख किंवा वस्तू पावती नोंदवण्यासाठी कृपया खजिनदार लॉगिन करा.'
+          : 'Please sign in as an Administrator to record counter Cash/In-Kind donations.'
+      );
+      onNavigate('admin');
+      return;
+    }
+
+    if (donorName.trim().length < 2 || address.trim().length < 2) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया देणगीदाराचे नाव आणि पत्ता प्रविष्ट करा.'
+          : 'Please enter donor name and address.'
+      );
+      return;
+    }
+
+    if (donationType !== 'monetary' && inKindItemName.trim().length < 2) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया समर्पित केलेल्या वस्तूचे / धान्याचे नाव व परिमाण लिहा.'
+          : 'Please specify the in-kind item name and quantity.'
+      );
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const uniquePavtiNo = generateUniquePavtiNumber(
+        verifiedDonations,
+        submissions,
+        mandalConfig.festivalYear
+      );
+      const customAllocSum =
+        allocPooja + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
+      // Strictly ensure pure in-kind donations have monetary amount = 0 so they never inflate cash balance
+      const finalMonetaryAmount =
+        donationType === 'in_kind'
+          ? 0
+          : Math.max(1, customAllocSum > 0 ? customAllocSum : Math.round(amount));
+      const effectiveAllocPooja =
+        donationType === 'in_kind'
+          ? 0
+          : customAllocSum > 0
+          ? allocPooja
+          : finalMonetaryAmount;
+
+      await onAdminRecordCounterDonation({
+        pavtiNumber: uniquePavtiNo,
+        donorName: donorName.trim(),
+        address: address.trim(),
+        phone: phone.trim() || 'N/A-COUNTER',
+        gotra: gotra.trim(),
+        publicDisplayConsent,
+        donationType,
+        paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
+        amount: finalMonetaryAmount,
+        allocPooja: effectiveAllocPooja,
+        allocPrasad: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocPrasad,
+        allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
+        allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
+        allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
+        miravnukSubType: '',
+        inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
+        inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
+        inKindEstimatedValue:
+          donationType === 'monetary'
+            ? 0
+            : Math.max(0, Math.round(inKindEstimatedValue)),
+        inKindCategory: donationType === 'monetary' ? 'none' : inKindCategory,
+        utrReference:
+          paymentMode === 'cheque'
+            ? chequeRef.trim() || 'CHEQUE-COUNTER'
+            : 'COUNTER-VERIFIED',
+        proofId: '',
+        trackingTokenHash: '',
+        status: 'verified',
+        dueDate: '',
+        adminNote:
+          donationType === 'in_kind'
+            ? 'प्रत्यक्ष मंडळ काउंटरवर वस्तू/जिन्नस स्वीकारली (रोख शिल्लकमध्ये समाविष्ट नाही)'
+            : 'प्रत्यक्ष मंडळ काउंटरवर रोख स्वीकारले व पावती जारी केली',
+        verifiedBy: mandalConfig.treasurerName,
+      });
+
+      setDonorName('');
+      setAddress('');
+      setPhone('');
+      setGotra('');
+      setInKindItemName('');
+      setInKindQuantity('');
+      showToast(
+        lang === 'mr'
+          ? `अद्वितीय पावती #${uniquePavtiNo} प्रमाणित होऊन ताळेबंदात जोडली गेली!`
+          : `Unique Counter Pavti #${uniquePavtiNo} recorded and published!`
+      );
+      onNavigate('digital_pavti');
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : lang === 'mr'
+          ? 'काउंटर पावती नोंदवताना त्रुटी आली.'
+          : 'Failed to record counter Pavti.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      {/* Top Mode Switcher */}
+      <div className="no-print bg-white rounded-2xl p-4 border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-extrabold text-[#171c23]">
+            {lang === 'mr'
+              ? 'प्रत्यक्ष काउंटर पावती (रोख / वस्तू) व ऑफलाईन कोरी पावती'
+              : 'Counter Cash / In-Kind Entry & Printable Blank Pavti'}
+          </h2>
+          <p className="text-xs text-[#5a4138]">
+            {lang === 'mr'
+              ? 'रोख देणग्या रोख संकलनात जोडल्या जातात; वस्तू देणग्या स्वतंत्र भांडार यादीत राहतात (रोख शिल्लक वाढवत नाहीत).'
+              : 'Cash donations add to Cash Collected; In-Kind items are tracked separately without increasing Cash Balance.'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 bg-[#f8f5ee] p-1 rounded-xl border border-[#e4d8c5]">
+          <button
+            type="button"
+            onClick={() => setMode('counter_entry')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              mode === 'counter_entry'
+                ? 'bg-[#e65100] text-white'
+                : 'text-[#5a4138] hover:text-[#171c23]'
+            }`}
+          >
+            {lang === 'mr'
+              ? '१. रोख / वस्तू नोंदणी (Admin)'
+              : '1. Counter Cash / In-Kind Entry'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('blank_printable')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              mode === 'blank_printable'
+                ? 'bg-[#e65100] text-white'
+                : 'text-[#5a4138] hover:text-[#171c23]'
+            }`}
+          >
+            {lang === 'mr' ? '२. कोरी पावती (Blank Pavti)' : '2. Printable Blank Pavti'}
+          </button>
+        </div>
+      </div>
+
+      {mode === 'counter_entry' ? (
+        <div className="bg-white rounded-3xl p-6 md:p-8 border border-[#efe8dc] shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#efe8dc]">
+            <div>
+              <div className="text-xs font-bold text-[#a43700] flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[16px]">
+                  point_of_sale
+                </span>
+                <span>
+                  {lang === 'mr'
+                    ? 'केवळ अधिकृत खजिनदारांसाठी प्रत्यक्ष काउंटर नोंदणी'
+                    : 'Authorized Treasurer Counter Recording Only'}
+                </span>
+              </div>
+              <h3 className="text-xl font-extrabold text-[#171c23] mt-0.5">
+                {lang === 'mr'
+                  ? 'रोख (Cash), धनादेश (Cheque) किंवा वस्तू / धान्य (In-Kind) पावती'
+                  : 'Record Direct Cash or In-Kind Material Donation'}
+              </h3>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="text-right bg-[#fcfbf7] px-3.5 py-2 rounded-xl border border-[#e4d8c5]">
+                <div className="text-[10px] font-bold text-[#5a4138]">
+                  {lang === 'mr' ? 'पुढील अद्वितीय पावती क्र.' : 'Next Unique Pavti No.'}
+                </div>
+                <div className="font-mono text-xs font-extrabold text-[#a43700]">
+                  #{nextUniquePavtiNumber}
+                </div>
+              </div>
+
+              {!isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('admin')}
+                  className="px-4 py-2 rounded-xl bg-[#fff8e1] border border-[#feb300] text-[#802a00] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">lock</span>
+                  <span>
+                    {lang === 'mr'
+                      ? 'प्रशासकीय लॉगिन करा'
+                      : 'Sign In as Admin'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveCounterEntry} className="space-y-5">
+            {/* Donation Nature Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  id: 'monetary',
+                  titleMr: 'प्रत्यक्ष रोख / धनादेश (Monetary)',
+                  titleEn: 'Cash Only',
+                  subMr: 'रोख संकलन व उपलब्ध शिल्लक वाढते',
+                  subEn: 'Adds to Cash Collected & Balance',
+                  icon: 'payments',
+                },
+                {
+                  id: 'in_kind',
+                  titleMr: 'केवळ वस्तू / धान्य दान (In-Kind)',
+                  titleEn: 'In-Kind Material Only',
+                  subMr: 'तांदूळ, तूप, फुले (रोख शिल्लक वाढत नाही)',
+                  subEn: 'Grains, Ghee, Flowers (₹0 Cash Impact)',
+                  icon: 'inventory_2',
+                },
+                {
+                  id: 'combined',
+                  titleMr: 'रोख + वस्तू संयुक्त (Combined)',
+                  titleEn: 'Combined Cash + In-Kind',
+                  subMr: 'रोख रक्कम + स्वतंत्र वस्तू दान',
+                  subEn: 'Cash amount + separate In-Kind item',
+                  icon: 'redeem',
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    const nextType = opt.id as 'monetary' | 'in_kind' | 'combined';
+                    setDonationType(nextType);
+                    if (nextType === 'in_kind') {
+                      setPaymentMode('in_kind');
+                    } else if (paymentMode === 'in_kind') {
+                      setPaymentMode('cash');
+                    }
+                  }}
+                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                    donationType === opt.id
+                      ? 'bg-[#fff8e1] border-2 border-[#e65100]'
+                      : 'bg-[#fcfbf7] border-[#e2d9cc]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-sm text-[#171c23]">
+                    <span className="material-symbols-outlined text-[#a43700]">
+                      {opt.icon}
+                    </span>
+                    <span>{lang === 'mr' ? opt.titleMr : opt.titleEn}</span>
+                  </div>
+                  <p className="text-[11px] text-[#5a4138] mt-1">
+                    {lang === 'mr' ? opt.subMr : opt.subEn}
+                  </p>
+                </button>
+              ))}
+            </div>
+
+            {/* Donor Info */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr' ? 'देणगीदाराचे नाव (Donor Name) *' : 'Donor Name *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={donorName}
+                  onChange={(e) => setDonorName(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. श्री. राजेश पाटील व परिवार'
+                      : 'e.g., Shri Rajesh Patil & Family'
+                  }
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr' ? 'पत्ता / सोसायटी (Address) *' : 'Address *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. सराफ कट्टा, शिवाजी चौक'
+                      : 'e.g., Saraf Katta, Shivaji Chowk'
+                  }
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr' ? 'मोबाईल क्रमांक (Mobile)' : 'Mobile Number'}
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98200 12345"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                  {lang === 'mr' ? 'गोत्र / संकल्प (Gotra)' : 'Gotra / Sankalp'}
+                </label>
+                <input
+                  type="text"
+                  value={gotra}
+                  onChange={(e) => setGotra(e.target.value)}
+                  placeholder={lang === 'mr' ? 'उदा. भारद्वाज गोत्र' : 'e.g., Bharadwaj Gotra'}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={publicDisplayConsent}
+                    onChange={(e) => setPublicDisplayConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#e65100] rounded cursor-pointer"
+                  />
+                  <span className="text-xs text-[#5a4138]">
+                    <strong className="text-[#171c23]">
+                      {lang === 'mr'
+                        ? 'सार्वजनिक ताळेबंदात देणगीदाराचे नाव दाखवण्यास संमती दिली आहे'
+                        : 'Donor consented to display name & locality in Public Transparency Ledger'}
+                    </strong>{' '}
+                    {lang === 'mr'
+                      ? '(संमती नसल्यास सार्वजनिक ताळेबंदात नाव व पत्ता गोपनीय राहील)'
+                      : '(Defaults to privacy-safe masked display if unchecked)'}
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Monetary Section */}
+            {donationType !== 'in_kind' && (
+              <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                      {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={amount}
+                      onChange={(e) => handleMonetaryTotalChange(Number(e.target.value) || 0)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                      {lang === 'mr' ? 'स्वीकृती माध्यम' : 'Payment Mode'}
+                    </label>
+                    <select
+                      value={paymentMode}
+                      onChange={(e) =>
+                        setPaymentMode(e.target.value as 'cash' | 'cheque')
+                      }
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
+                    >
+                      <option value="cash">
+                        {lang === 'mr' ? 'रोख (Counter Cash)' : 'Counter Cash'}
+                      </option>
+                    </select>
+                  </div>
+
+                  {paymentMode === 'cheque' && (
+                    <div>
+                      <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                        {lang === 'mr' ? 'धनादेश क्र. व बँक' : 'Cheque No. & Bank'}
+                      </label>
+                      <input
+                        type="text"
+                        value={chequeRef}
+                        onChange={(e) => setChequeRef(e.target.value)}
+                        placeholder={lang === 'mr' ? 'उदा. SBI Chq #441209' : 'e.g., SBI Chq #441209'}
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Custom 5-Category Seva Allocation for Counter Receipt */}
+                <div className="pt-2 border-t border-[#e4d8c5]">
+                  <div className="text-xs font-bold text-[#802a00] mb-2">
+                    {lang === 'mr'
+                      ? 'पावतीवरील ५ सेवा निधी वर्गीकरण (5-Category Seva Split):'
+                      : '5-Category Seva Allocation for Counter Pavti:'}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {[
+                      {
+                        labelMr: 'पूजा व आरती',
+                        labelEn: 'Pooja',
+                        val: allocPooja,
+                        setter: setAllocPooja,
+                      },
+                      {
+                        labelMr: 'महाप्रसाद',
+                        labelEn: 'Prasad',
+                        val: allocPrasad,
+                        setter: setAllocPrasad,
+                      },
+                      {
+                        labelMr: 'सांस्कृतिक',
+                        labelEn: 'Cultural',
+                        val: allocCultural,
+                        setter: setAllocCultural,
+                      },
+                      {
+                        labelMr: 'मंडप/रोषणाई',
+                        labelEn: 'Mandap',
+                        val: allocMandap,
+                        setter: setAllocMandap,
+                      },
+                      {
+                        labelMr: 'मिरवणूक',
+                        labelEn: 'Miravnuk',
+                        val: allocMiravnuk,
+                        setter: setAllocMiravnuk,
+                      },
+                    ].map((s) => (
+                      <div key={s.labelEn}>
+                        <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
+                          {lang === 'mr' ? s.labelMr : s.labelEn} (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={s.val}
+                          onChange={(e) => {
+                            const nextVal = Math.max(0, Number(e.target.value) || 0);
+                            s.setter(nextVal);
+                            const nextTotal =
+                              (s.labelEn === 'Pooja' ? nextVal : allocPooja) +
+                              (s.labelEn === 'Prasad' ? nextVal : allocPrasad) +
+                              (s.labelEn === 'Cultural' ? nextVal : allocCultural) +
+                              (s.labelEn === 'Mandap' ? nextVal : allocMandap) +
+                              (s.labelEn === 'Miravnuk' ? nextVal : allocMiravnuk);
+                            if (nextTotal > 0) {
+                              setAmount(nextTotal);
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#e2d9cc] text-xs font-bold tabular-nums"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* In-Kind Section */}
+            {donationType !== 'monetary' && (
+              <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2 text-xs font-bold text-purple-900">
+                  {lang === 'mr'
+                    ? 'सूचना: वस्तू / जिन्नस देणग्यांचे मूल्य केवळ भांडार मोजणीसाठी असते; त्यामुळे उपलब्ध रोख शिल्लक वाढत नाही.'
+                    : 'Note: In-kind estimated value is recorded for inventory transparency only and never increases available cash balance.'}
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-purple-950 mb-1">
+                    {lang === 'mr'
+                      ? 'वस्तू / धान्याचे नाव (In-Kind Item Name) *'
+                      : 'In-Kind Item Description *'}
+                  </label>
+                  <input
+                    type="text"
+                    value={inKindItemName}
+                    onChange={(e) => setInKindItemName(e.target.value)}
+                    placeholder={
+                      lang === 'mr'
+                        ? 'उदा. महाप्रसादासाठी बासमती तांदूळ व साजूक तूप'
+                        : 'e.g., Basmati Rice & Pure Ghee for Mahaprasad'
+                    }
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-purple-200 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-purple-950 mb-1">
+                    {lang === 'mr'
+                      ? 'परिमाण / वजन / संख्या (Quantity) *'
+                      : 'Quantity / Weight *'}
+                  </label>
+                  <input
+                    type="text"
+                    value={inKindQuantity}
+                    onChange={(e) => setInKindQuantity(e.target.value)}
+                    placeholder={
+                      lang === 'mr'
+                        ? 'उदा. ५० किलो तांदूळ + १० किलो तूप'
+                        : 'e.g., 50 Kg Rice + 10 Kg Ghee'
+                    }
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-purple-200 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-purple-950 mb-1">
+                    {lang === 'mr' ? 'वस्तू श्रेणी (Category)' : 'Item Category'}
+                  </label>
+                  <select
+                    value={inKindCategory}
+                    onChange={(e) =>
+                      setInKindCategory(
+                        e.target.value as
+                          | 'grains'
+                          | 'flowers'
+                          | 'pooja_silver'
+                          | 'other'
+                      )
+                    }
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-purple-200 text-sm font-semibold"
+                  >
+                    <option value="grains">
+                      {lang === 'mr'
+                        ? 'अन्नधान्य व किराणा (Grains & Grocery)'
+                        : 'Grains & Grocery'}
+                    </option>
+                    <option value="flowers">
+                      {lang === 'mr'
+                        ? 'पुष्पहार व फुले (Flowers & Decor)'
+                        : 'Flowers & Floral Decor'}
+                    </option>
+                    <option value="pooja_silver">
+                      {lang === 'mr'
+                        ? 'पूजा साहित्य / चांदी अलंकार (Pooja & Silver)'
+                        : 'Pooja Items & Silver Ornaments'}
+                    </option>
+                    <option value="other">
+                      {lang === 'mr' ? 'इतर वस्तू सेवा (Other Items)' : 'Other Material Seva'}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-purple-950 mb-1">
+                    {lang === 'mr'
+                      ? 'अंदाजित बाजारमूल्य ₹ (रोख शिल्लकमध्ये धरले जात नाही)'
+                      : 'Estimated Value ₹ (Not added to cash)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={inKindEstimatedValue}
+                    onChange={(e) =>
+                      setInKindEstimatedValue(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-purple-200 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="min-h-[46px] px-6 py-3 rounded-full bg-gradient-to-r from-[#a43700] to-[#e65100] text-white font-extrabold text-sm shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <span
+                  className={`material-symbols-outlined text-[18px] ${
+                    isSaving ? 'animate-spin' : ''
+                  }`}
+                >
+                  {isSaving ? 'progress_activity' : 'verified'}
+                </span>
+                <span>
+                  {isSaving
+                    ? lang === 'mr'
+                      ? 'नोंद होत आहे...'
+                      : 'Recording...'
+                    : lang === 'mr'
+                    ? `प्रमाणित काउंटर पावती (#${nextUniquePavtiNumber}) जारी करा`
+                    : `Issue Verified Counter Pavti (#${nextUniquePavtiNumber})`}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        /* 2. Blank Printable Pavti Form (`blank_pavti/code.html`) */
+        <div className="space-y-4">
+          <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-[#efe8dc]">
+            <p className="text-xs text-[#5a4138]">
+              {lang === 'mr'
+                ? 'घरोघरी वर्गणी संकलनासाठी किंवा ऑफलाईन नोंदीसाठी ही कोरी पावती PDF डाउनलोड करा किंवा प्रिंट करा.'
+                : 'Download this Blank Pavti PDF or print directly on A4 for field collection volunteers.'}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await downloadBlankPavtiPdf(mandalConfig, lang);
+                    showToast(lang === 'mr' ? 'कोरी पावती PDF डाउनलोडची विनंती केली आहे.' : 'Blank Pavti PDF download requested.');
+                  } catch {
+                    showToast(lang === 'mr' ? 'PDF तयार करता आला नाही. पुन्हा प्रयत्न करा.' : 'PDF could not be generated. Please retry.');
+                  }
+                }}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#e65100] hover:bg-[#bf360c] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">
+                  picture_as_pdf
+                </span>
+                <span>
+                  {lang === 'mr'
+                    ? 'कोरी पावती PDF डाउनलोड करा'
+                    : 'Download Blank Pavti PDF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#a43700] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">print</span>
+                <span>
+                  {lang === 'mr' ? 'कोरी पावती प्रिंट करा' : 'Print Blank Pavti'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-[#171c23] shadow-sm space-y-6">
+            <div className="text-center border-b-2 border-[#171c23] pb-4 space-y-1">
+              <div className="text-xs font-bold">
+                || श्री गणेशाय नमः || •{' '}
+                {lang === 'mr'
+                  ? `सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
+                  : `Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold">
+                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              </h2>
+              <p className="text-xs">
+                {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} |{' '}
+                {lang === 'mr' ? 'नोंदणी क्र.:' : 'Reg. No.:'} {mandalConfig.regNumber}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-between gap-2 text-sm font-bold">
+              <span>
+                {lang === 'mr'
+                  ? `पावती क्र. (Receipt No.): ASVMM-${yearAscii}-___________`
+                  : `Receipt No.: ASVMM-${yearAscii}-___________`}
+              </span>
+              <span>
+                {lang === 'mr'
+                  ? `दिनांक (Date): ____ / ____ / ${mandalConfig.festivalYear}`
+                  : `Date: ____ / ____ / ${yearAscii}`}
+              </span>
+            </div>
+
+            <div className="space-y-4 text-xs sm:text-sm font-medium leading-loose">
+              <div className="border-b border-dashed border-neutral-400 pb-1">
+                {lang === 'mr'
+                  ? 'श्री./श्रीमती (Donor Name): _____________________________________________________'
+                  : 'Received From (Donor Name): _____________________________________________________'}
+              </div>
+              <div className="border-b border-dashed border-neutral-400 pb-1">
+                {lang === 'mr'
+                  ? 'पत्ता (Address / Wing / Flat): ___________________________________________________'
+                  : 'Address / Wing / Flat No.: ______________________________________________________'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="border-b border-dashed border-neutral-400 pb-1">
+                  {lang === 'mr'
+                    ? 'मोबाईल क्र. (Mobile): _________________________'
+                    : 'Mobile No.: _________________________'}
+                </div>
+                <div className="border-b border-dashed border-neutral-400 pb-1">
+                  {lang === 'mr'
+                    ? 'गोत्र / संकल्प (Gotra): _________________________'
+                    : 'Gotra / Sankalp: _________________________'}
+                </div>
+              </div>
+              <div className="border-b border-dashed border-neutral-400 pb-1">
+                {lang === 'mr'
+                  ? 'अक्षरी रक्कम (Amount in Words): _________________________________________________'
+                  : 'Amount in Words: ________________________________________________________________'}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 text-xs font-bold">
+              {(lang === 'mr'
+                ? [
+                    '१. श्रींची पूजा व आरती: ₹_______',
+                    '२. महाप्रसाद अन्नदान: ₹_______',
+                    '३. सांस्कृतिक स्पर्धा: ₹_______',
+                    '४. मंडप व रोषणाई: ₹_______',
+                    '५. मिरवणूक सोहळा: ₹_______',
+                  ]
+                : [
+                    '1. Pooja & Aarti: ₹_______',
+                    '2. Mahaprasad: ₹_______',
+                    '3. Cultural Events: ₹_______',
+                    '4. Mandap & Lights: ₹_______',
+                    '5. Miravnuk Seva: ₹_______',
+                  ]
+              ).map((box) => (
+                <div
+                  key={box}
+                  className="p-2.5 border border-neutral-400 rounded-lg"
+                >
+                  {box}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t-2 border-[#171c23]">
+              <div className="text-base sm:text-lg font-extrabold border-2 border-[#171c23] px-4 py-2 rounded-xl">
+                {lang === 'mr'
+                  ? 'एकूण रुपये (Total ₹): ___________________ /-'
+                  : 'Total Amount (₹): ___________________ /-'}
+              </div>
+              <div className="text-left sm:text-right text-xs font-bold space-y-6">
+                <div>
+                  {lang === 'mr'
+                    ? 'पेमेंट माध्यम: [ ] रोख (Cash)   [ ] UPI   [ ] वस्तू दान'
+                    : 'Mode: [ ] Cash   [ ] UPI   [ ] Cheque   [ ] In-Kind'}
+                </div>
+                <div>
+                  {lang === 'mr'
+                    ? 'स्वीकारणाऱ्याची स्वाक्षरी व मंडळ शिक्का (Authorized Sign)'
+                    : 'Authorized Treasurer Signature & Mandal Seal'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
