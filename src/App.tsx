@@ -1361,7 +1361,7 @@ export default function App() {
               <summary className="list-none cursor-pointer px-3 py-2 rounded-xl text-xs font-bold text-[#654b3a] hover:bg-[#fff5e6]">{lang === 'mr' ? 'अधिक' : 'More'} <span aria-hidden="true">⌄</span></summary>
               <div className="absolute right-0 top-full mt-3 w-56 rounded-2xl border border-[#eadcca] bg-white p-2 shadow-xl grid gap-1">
                 {[
-                  { id: 'digital_pavti' as AppTab, mr: 'डिजिटल पावती', en: 'Digital Pavti' },
+                  { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
                   { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू पावती', en: 'Cash/In-Kind' },
                   { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
                   { id: 'pending_queue' as AppTab, mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
@@ -1414,7 +1414,7 @@ export default function App() {
             { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
             { id: 'donate' as AppTab, mr: 'वर्गणी द्या (UPI)', en: 'Donate UPI' },
             { id: 'submitted' as AppTab, mr: 'खाजगी पावती ट्रॅकर', en: 'Status Tracker' },
-            { id: 'digital_pavti' as AppTab, mr: 'डिजिटल पावती', en: 'Digital Pavti' },
+            { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू व कोरी पावती', en: 'Cash/In-Kind Pavti' },
             { id: 'ledger' as AppTab, mr: 'पारदर्शक ताळेबंद', en: 'Public Ledger' },
             { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Kharch' },
@@ -1446,7 +1446,7 @@ export default function App() {
             {[
               { id: 'overview' as AppTab, icon: 'home', mr: 'डॅशबोर्ड', en: 'Dashboard' },
               { id: 'donate' as AppTab, icon: 'qr_code_2', mr: 'वर्गणी द्या', en: 'Donate (UPI / Cash)' },
-              { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'डिजिटल पावती', en: 'Digital Receipt' },
+              { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
               { id: 'blank_pavti' as AppTab, icon: 'receipt', mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
               { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती स्थिती', en: 'Track Status' },
               { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'सार्वजनिक ताळेबंद', en: 'Public Ledger' },
