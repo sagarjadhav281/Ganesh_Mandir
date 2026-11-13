@@ -336,8 +336,8 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     URL.revokeObjectURL(url);
     showToast(
       lang === 'mr'
-        ? 'संपूर्ण आर्थिक ताळेबंद CSV फाईल डाउनलोड झाली!'
-        : 'Complete financial ledger CSV downloaded!'
+        ? 'संपूर्ण आर्थिक व्यवहार सारांश CSV फाईल डाउनलोड झाली!'
+        : 'Complete Transaction Summary CSV downloaded!'
     );
   };
 
@@ -384,10 +384,10 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'वर्गणी स्थिती ट्रॅकर' : 'Donation status tracker'}</h2><span className="rounded-full bg-[#fff2db] px-2.5 py-1 text-[11px] font-bold text-[#a34c0b]">{pendingCount} {lang === 'mr' ? 'प्रलंबित' : 'pending'}</span></div><p className="mt-2 text-sm text-[#78604f]">{lang === 'mr' ? 'वर्गणी सादर केल्यानंतर पडताळणी आणि पावतीची स्थिती येथे तपासा.' : 'Check your submission, verification, and receipt status.'}</p><button type="button" onClick={() => onNavigate('submitted')} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#fff1d8] px-4 py-2.5 text-xs font-extrabold text-[#9c4407] hover:bg-[#ffe4af]">{lang === 'mr' ? 'स्थिती तपासा' : 'Track your payment'}<span className="material-symbols-outlined text-[16px]">arrow_forward</span></button></div>
-          <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'झटपट प्रवेश' : 'Quick access'}</h2><div className="mt-3 grid gap-1">{[{id:'ledger' as AppTab,icon:'menu_book',mr:'सार्वजनिक ताळेबंद',en:'Public ledger'},{id:'pending_queue' as AppTab,icon:'verified_user',mr:'पडताळणी',en:'Verification'},{id:'kharch' as AppTab,icon:'account_balance_wallet',mr:'खर्च',en:'Expenses'}].map((link) => <button key={link.id} type="button" onClick={() => onNavigate(link.id)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-[#634532] hover:bg-[#fff5e6]"><span className="material-symbols-outlined text-[18px] text-[#ba5814]">{link.icon}</span>{lang === 'mr' ? link.mr : link.en}<span className="material-symbols-outlined ml-auto text-[16px]">chevron_right</span></button>)}</div></div>
+          <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'झटपट प्रवेश' : 'Quick access'}</h2><div className="mt-3 grid gap-1">{[{id:'ledger' as AppTab,icon:'menu_book',mr:'व्यवहार सारांश',en:'Transaction Summary'},{id:'pending_queue' as AppTab,icon:'verified_user',mr:'पडताळणी',en:'Verification'},{id:'kharch' as AppTab,icon:'account_balance_wallet',mr:'खर्च',en:'Expenses'}].map((link) => <button key={link.id} type="button" onClick={() => onNavigate(link.id)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-[#634532] hover:bg-[#fff5e6]"><span className="material-symbols-outlined text-[18px] text-[#ba5814]">{link.icon}</span>{lang === 'mr' ? link.mr : link.en}<span className="material-symbols-outlined ml-auto text-[16px]">chevron_right</span></button>)}</div></div>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'अलीकडील ताळेबंद' : 'Recent ledger'}</h2><button type="button" onClick={() => onNavigate('ledger')} className="text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'सर्व पहा' : 'View all'} →</button></div><div className="mt-3 divide-y divide-[#f1e7da]">{verifiedDonations.length === 0 ? <p className="py-4 text-sm text-[#88715f]">{lang === 'mr' ? 'अद्याप प्रमाणित नोंदी नाहीत' : 'No verified entries yet'}</p> : verifiedDonations.slice(0,4).map((donation) => <div key={donation.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2.5 text-xs"><span className="truncate font-semibold text-[#493429]">{donation.pavtiNumber}</span><span className={`rounded-full px-2 py-1 font-bold ${donation.paymentMode === 'upi_qr' ? 'bg-[#e6f5e8] text-[#16723c]' : 'bg-[#e7f0ff] text-[#315d9a]'}`}>{donation.paymentMode === 'upi_qr' ? 'UPI' : donation.paymentMode}</span><strong className="tabular-nums text-[#3f2a20]">{formatINR(donation.amount, lang)}</strong></div>)}</div></div>
+          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'अलीकडील व्यवहार सारांश' : 'Recent Transaction Summary'}</h2><button type="button" onClick={() => onNavigate('ledger')} className="text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'सर्व पहा' : 'View all'} →</button></div><div className="mt-3 divide-y divide-[#f1e7da]">{verifiedDonations.length === 0 ? <p className="py-4 text-sm text-[#88715f]">{lang === 'mr' ? 'अद्याप प्रमाणित नोंदी नाहीत' : 'No verified entries yet'}</p> : verifiedDonations.slice(0,4).map((donation) => <div key={donation.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2.5 text-xs"><span className="truncate font-semibold text-[#493429]">{donation.pavtiNumber}</span><span className={`rounded-full px-2 py-1 font-bold ${donation.paymentMode === 'upi_qr' ? 'bg-[#e6f5e8] text-[#16723c]' : 'bg-[#e7f0ff] text-[#315d9a]'}`}>{donation.paymentMode === 'upi_qr' ? 'UPI' : donation.paymentMode}</span><strong className="tabular-nums text-[#3f2a20]">{formatINR(donation.amount, lang)}</strong></div>)}</div></div>
           <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'खर्च सारांश' : 'Expense summary'}</h2><div className="mt-3 space-y-3 text-xs"><div className="flex justify-between border-b border-[#f1e7da] pb-2"><span className="text-[#806450]">{lang === 'mr' ? 'अदा खर्च' : 'Paid'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalPaidExpenses, lang)}</strong></div><div className="flex justify-between border-b border-[#f1e7da] pb-2"><span className="text-[#806450]">{lang === 'mr' ? 'मंजूर, अद्याप अदा नाही' : 'Approved, unpaid'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalApprovedUnpaidExpenses, lang)}</strong></div><div className="flex justify-between"><span className="text-[#806450]">{lang === 'mr' ? 'मंजुरी प्रलंबित' : 'Pending approval'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalPendingApprovalExpenses, lang)}</strong></div></div><button type="button" onClick={() => onNavigate('kharch')} className="mt-4 text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'खर्च तपशील पहा' : 'View expenses'} →</button></div>
         </div>
       </section>
@@ -463,7 +463,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               >
                 <span className="material-symbols-outlined text-[16px]">menu_book</span>
                 <span>
-                  {lang === 'mr' ? 'पारदर्शक ताळेबंद पहा' : 'Public Transparency Ledger'}
+                  {lang === 'mr' ? 'व्यवहार सारांश पहा' : 'Transaction Summary'}
                 </span>
               </button>
             </div>
@@ -543,7 +543,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               <span className="material-symbols-outlined text-[16px] text-[#a43700]">
                 download
               </span>
-              <span>{lang === 'mr' ? 'संपूर्ण ताळेबंद CSV' : 'Export Financial CSV'}</span>
+              <span>{lang === 'mr' ? 'संपूर्ण व्यवहार सारांश CSV' : 'Export Transaction Summary CSV'}</span>
             </button>
             <button
               type="button"
@@ -802,7 +802,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
             <div className="text-[#171c23]">
               <strong>
                 {lang === 'mr'
-                  ? 'थेट गणितीय ताळेबंद पडताळणी (Live Database Reconciliation Verified):'
+                  ? 'थेट गणितीय व्यवहार सारांश पडताळणी (Live Database Reconciliation Verified):'
                   : 'Live Database Mathematical Reconciliation Verified:'}
               </strong>{' '}
               <span className="font-mono text-[#5a4138]">
@@ -1353,19 +1353,19 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
             <span className="material-symbols-outlined text-[16px]">lock</span>
             <span>
               {lang === 'mr'
-                ? 'सार्वजनिक पारदर्शक ताळेबंद (केवळ प्रमाणित नोंदी • गोपनीयता संरक्षित)'
-                : 'Read-Only Public Transparency Ledger (Verified Records Only • Privacy Protected)'}
+                ? 'सार्वजनिक पारदर्शक व्यवहार सारांश (केवळ प्रमाणित नोंदी • गोपनीयता संरक्षित)'
+                : 'Read-Only Transaction Summary (Verified Records Only • Privacy Protected)'}
             </span>
           </div>
           <h2 className="text-2xl font-extrabold text-[#171c23]">
             {lang === 'mr'
-              ? 'सार्वजनिक देणगी, वस्तू भांडार व खर्च नोंदवही'
-              : 'Public Verified Donations, In-Kind Inventory & Expense Ledger'}
+              ? 'व्यवहार सारांश — देणगी, वस्तू भांडार व खर्च नोंदवही'
+              : 'Transaction Summary — Verified Donations, In-Kind Inventory & Expenses'}
           </h2>
           <p className="text-xs text-[#5a4138]">
             {lang === 'mr'
               ? 'गोपनीयतेसाठी देणगीदारांचे मोबाईल क्रमांक, बँक UTR आणि स्क्रीनशॉट सार्वजनिक यादीत कधीही दाखवले जात नाहीत.'
-              : 'To protect donor privacy, mobile numbers, bank UTR references, and screenshots are never exposed in the public ledger.'}
+              : 'To protect donor privacy, mobile numbers, bank UTR references, and screenshots are never exposed in the public Transaction Summary.'}
           </p>
         </div>
 

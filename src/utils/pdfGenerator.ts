@@ -203,7 +203,7 @@ export function downloadOfficialPavtiPdf(
   ctx.fillStyle = '#281900';
   ctx.font = `800 21px ${fontStack}`;
   ctx.fillText(
-    '✓ खजिनदार बँक पडताळणी पूर्ण — १००% भक्तांची पसंती व पारदर्शक ताळेबंद प्रमाणित',
+    '✓ खजिनदार बँक पडताळणी पूर्ण — १००% भक्तांची पसंती व व्यवहार सारांश प्रमाणित',
     canvas.width / 2,
     303
   );
@@ -393,7 +393,7 @@ export function downloadOfficialPavtiPdf(
   ctx.fillText(`प्रमाणित अधिकारी (Verified By): ${pavti.verifiedBy}`, 325, footerY + 108);
   ctx.fillText(`संपर्क हेल्पलाईन: ${mandalConfig.helplinePhone}`, 325, footerY + 144);
   ctx.fillText(
-    'ही पावती खजिनदारांनी बँक/रोख पडताळणीनंतर जारी केली असून सार्वजनिक ताळेबंदात समाविष्ट आहे.',
+    'ही पावती खजिनदारांनी बँक/रोख पडताळणीनंतर जारी केली असून व्यवहार सारांशात समाविष्ट आहे.',
     325,
     footerY + 182
   );
@@ -539,7 +539,7 @@ export function downloadFinancialReportPdf(
   ctx.font = `bold 21px ${fontStack}`;
   ctx.textAlign = 'center';
   ctx.fillText(
-    'अधिकृत आर्थिक ताळेबंद व ऑडिट अहवाल (OFFICIAL FINANCIAL TRANSPARENCY & AUDIT REPORT)',
+    'अधिकृत आर्थिक व्यवहार सारांश व ऑडिट अहवाल (OFFICIAL TRANSACTION SUMMARY & AUDIT REPORT)',
     canvas.width / 2,
     86
   );
@@ -742,7 +742,7 @@ export function downloadFinancialReportPdf(
   ctx.fillStyle = '#065F46';
   ctx.font = `800 20px ${fontStack}`;
   ctx.fillText(
-    '✓ गणितीय ताळेबंद पडताळणी (Mathematical Audit Reconciliation Check Passed):',
+    '✓ गणितीय व्यवहार सारांश पडताळणी (Mathematical Audit Reconciliation Check Passed):',
     98,
     1564
   );

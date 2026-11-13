@@ -697,8 +697,8 @@ export default function App() {
 
       showToast(
         lang === 'mr'
-          ? `पावती #${serverJson.pavtiNumber} प्रमाणित झाली, सार्वजनिक ताळेबंदात जोडली गेली व ऑडिट नोंद झाली!`
-          : `Official Pavti #${serverJson.pavtiNumber} verified, published to ledger & logged in audit history!`
+          ? `पावती #${serverJson.pavtiNumber} प्रमाणित झाली, व्यवहार सारांशात जोडली गेली व ऑडिट नोंद झाली!`
+          : `Official Pavti #${serverJson.pavtiNumber} verified, published to Transaction Summary & logged in audit history!`
       );
     } catch (err) {
       // Fail closed on network or server errors
@@ -1311,7 +1311,7 @@ export default function App() {
   useEffect(() => {
     const activeBrandName =
       lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn;
-    document.title = `${activeBrandName} — वर्गणी, पावती आणि पारदर्शक ताळेबंद`;
+    document.title = `${activeBrandName} — वर्गणी, पावती आणि व्यवहार सारांश`;
   }, [lang, mandalConfig.mandalNameMr, mandalConfig.mandalNameEn]);
 
   return (
@@ -1361,8 +1361,8 @@ export default function App() {
               <summary className="list-none cursor-pointer px-3 py-2 rounded-xl text-xs font-bold text-[#654b3a] hover:bg-[#fff5e6]">{lang === 'mr' ? 'अधिक' : 'More'} <span aria-hidden="true">⌄</span></summary>
               <div className="absolute right-0 top-full mt-3 w-56 rounded-2xl border border-[#eadcca] bg-white p-2 shadow-xl grid gap-1">
                 {[
-                  { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
                   { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू पावती', en: 'Cash/In-Kind' },
+                  { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
                   { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
                   { id: 'pending_queue' as AppTab, mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
                   { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
@@ -1414,8 +1414,8 @@ export default function App() {
             { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
             { id: 'donate' as AppTab, mr: 'वर्गणी द्या (UPI)', en: 'Donate UPI' },
             { id: 'submitted' as AppTab, mr: 'खाजगी पावती ट्रॅकर', en: 'Status Tracker' },
-            { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू व कोरी पावती', en: 'Cash/In-Kind Pavti' },
+            { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
             { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Kharch' },
             { id: 'pending_queue' as AppTab, mr: 'UPI पडताळणी व येणे', en: 'Verify & Pledges' },
@@ -1446,8 +1446,8 @@ export default function App() {
             {[
               { id: 'overview' as AppTab, icon: 'home', mr: 'डॅशबोर्ड', en: 'Dashboard' },
               { id: 'donate' as AppTab, icon: 'qr_code_2', mr: 'वर्गणी द्या', en: 'Donate (UPI / Cash)' },
-              { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
               { id: 'blank_pavti' as AppTab, icon: 'receipt', mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
+              { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
               { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती स्थिती', en: 'Track Status' },
               { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
               { id: 'kharch' as AppTab, icon: 'account_balance_wallet', mr: 'खर्च', en: 'Expenses' },
@@ -1675,8 +1675,8 @@ export default function App() {
             </p>
             <p className="text-[11px] text-[#802a00] font-medium">
               {lang === 'mr'
-                ? '१००% पारदर्शक सार्वजनिक ताळेबंद • कोणतेही स्वयंचलित पेमेंट गेटवे नाही • प्रत्येक पावती खजिनदार बँक स्टेटमेंट पडताळणीनंतरच जारी होते.'
-                : '100% Transparent Public Ledger • No automatic payment gateway • Every Digital Pavti is issued only after independent Treasurer bank statement verification.'}
+                ? '१००% पारदर्शक व्यवहार सारांश • कोणतेही स्वयंचलित पेमेंट गेटवे नाही • प्रत्येक पावती खजिनदार बँक स्टेटमेंट पडताळणीनंतरच जारी होते.'
+                : '100% Transparent Transaction Summary • No automatic payment gateway • Every Digital Pavti is issued only after independent Treasurer bank statement verification.'}
             </p>
           </div>
 

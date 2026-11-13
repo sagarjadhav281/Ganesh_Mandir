@@ -702,8 +702,8 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div className="text-xs text-[#5a4138] leading-relaxed">
                     <span className="font-bold text-[#171c23]">
                       {lang === 'mr'
-                        ? 'सार्वजनिक ताळेबंदात माझे नाव दाखवण्यास संमती (Optional Public Display Consent)'
-                        : 'I consent to display my name & locality in the Public Transparency Ledger'}
+                        ? 'सार्वजनिक व्यवहार सारांशात माझे नाव दाखवण्यास संमती (Optional Public Display Consent)'
+                        : 'I consent to display my name & locality in the Transaction Summary'}
                     </span>
                     <span className="block text-[11px] mt-0.5">
                       {lang === 'mr'
@@ -1613,7 +1613,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               onClick={() => onNavigate('ledger')}
               className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#e2d9cc] text-xs font-bold text-[#171c23] cursor-pointer"
             >
-              {lang === 'mr' ? 'सार्वजनिक पारदर्शक ताळेबंद पहा' : 'View Public Ledger'}
+              {lang === 'mr' ? 'व्यवहार सारांश पहा' : 'View Transaction Summary'}
             </button>
           </div>
         </div>
@@ -1699,7 +1699,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                         ? 'कृपया खजिनदार कार्यालयाशी संपर्क साधा किंवा स्पष्ट स्क्रीनशॉटसह पुन्हा नोंदवा.'
                         : 'Please check the recorded reason below or submit a clear screenshot.')
                     : lang === 'mr'
-                    ? 'महत्त्वाची सूचना: मंडळाचे खजिनदार बँक/UPI खात्यात प्रत्यक्षात रक्कम जमा झाल्याची स्वतंत्र पडताळणी करतील. त्यानंतरच ही पावती "प्रमाणित (Paid)" होईल आणि सार्वजनिक ताळेबंदात समाविष्ट केली जाईल.'
+                    ? 'महत्त्वाची सूचना: मंडळाचे खजिनदार बँक/UPI खात्यात प्रत्यक्षात रक्कम जमा झाल्याची स्वतंत्र पडताळणी करतील. त्यानंतरच ही पावती "प्रमाणित (Paid)" होईल आणि व्यवहार सारांशात समाविष्ट केली जाईल.'
                     : 'Important: Your submission remains pending until an authorized Mandal administrator independently verifies the actual credit in the Mandal bank/UPI statement. Only then is a Paid Pavti generated and added to verified totals.'}
                 </p>
               </div>
@@ -1940,8 +1940,8 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                       className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#e2d9cc] text-xs font-bold text-[#171c23] hover:bg-[#f8f5ee] cursor-pointer"
                     >
                       {lang === 'mr'
-                        ? 'सार्वजनिक पारदर्शक ताळेबंद पहा'
-                        : 'View Public Transparency Ledger'}
+                        ? 'व्यवहार सारांश पहा'
+                        : 'View Transaction Summary'}
                     </button>
                     <div className="flex flex-wrap items-center gap-2">
                       {onClearRecentSubmission && (

@@ -733,8 +733,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
       setInKindQuantity('');
       showToast(
         lang === 'mr'
-          ? `अद्वितीय पावती #${uniquePavtiNo} प्रमाणित होऊन ताळेबंदात जोडली गेली!`
-          : `Unique Counter Pavti #${uniquePavtiNo} recorded and published!`
+          ? `अद्वितीय पावती #${uniquePavtiNo} प्रमाणित होऊन व्यवहार सारांशात जोडली गेली!`
+          : `Unique Counter Pavti #${uniquePavtiNo} recorded and published to Transaction Summary!`
       );
       onNavigate('digital_pavti');
     } catch (err) {
@@ -966,11 +966,11 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   <span className="text-xs text-[#5a4138]">
                     <strong className="text-[#171c23]">
                       {lang === 'mr'
-                        ? 'सार्वजनिक ताळेबंदात देणगीदाराचे नाव दाखवण्यास संमती दिली आहे'
-                        : 'Donor consented to display name & locality in Public Transparency Ledger'}
+                        ? 'सार्वजनिक व्यवहार सारांशात देणगीदाराचे नाव दाखवण्यास संमती दिली आहे'
+                        : 'Donor consented to display name & locality in Transaction Summary'}
                     </strong>{' '}
                     {lang === 'mr'
-                      ? '(संमती नसल्यास सार्वजनिक ताळेबंदात नाव व पत्ता गोपनीय राहील)'
+                      ? '(संमती नसल्यास सार्वजनिक व्यवहार सारांशात नाव व पत्ता गोपनीय राहील)'
                       : '(Defaults to privacy-safe masked display if unchecked)'}
                   </span>
                 </label>
