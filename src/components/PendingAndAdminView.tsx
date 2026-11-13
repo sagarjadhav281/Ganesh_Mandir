@@ -628,7 +628,6 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                       <h4 className="text-lg font-extrabold text-[#171c23]">{item.donorName}</h4>
                       <p className="text-xs text-[#5a4138]">
                         {item.address} • {item.phone}
-                        {item.gotra ? ` • गोत्र: ${item.gotra}` : ''}
                       </p>
 
                       {/* Seva Allocation Breakdown */}

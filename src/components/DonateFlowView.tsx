@@ -691,26 +691,6 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                 )}
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                  {lang === 'mr'
-                    ? 'गोत्र / कौटुंबिक संकल्प (ऐच्छिक — अभिषेक व आरती संकल्पासाठी)'
-                    : 'Gotra / Family Sankalp (Optional — For Daily Pooja Sankalp)'}
-                </label>
-                <input
-                  type="text"
-                  value={gotra}
-                  aria-label={lang === 'mr' ? 'गोत्र' : 'Gotra'}
-                  onChange={(e) => setGotra(e.target.value)}
-                  placeholder={
-                    lang === 'mr'
-                      ? 'उदा. काश्यप गोत्र — कुलकर्णी परिवाराच्या सुख-समृद्धीसाठी'
-                      : 'e.g., Kashyap Gotra — Family Peace & Prosperity'
-                  }
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-medium focus:outline-none focus:border-[#e65100]"
-                />
-              </div>
-
               <div className="sm:col-span-2 pt-1">
                 <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5] cursor-pointer">
                   <input
@@ -727,8 +707,8 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     </span>
                     <span className="block text-[11px] mt-0.5">
                       {lang === 'mr'
-                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव, पत्ता आणि गोत्र सार्वजनिक यादीत लपवले जाते (Privacy-Safe Masked). केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
-                        : 'By default, your full name, address, and Gotra are masked in public records to protect your privacy unless you check this box.'}
+                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव आणि पत्ता सार्वजनिक यादीत लपवले जाते (Privacy-Safe Masked). केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
+                        : 'By default, your full name and address are masked in public records to protect your privacy unless you check this box.'}
                     </span>
                   </div>
                 </label>

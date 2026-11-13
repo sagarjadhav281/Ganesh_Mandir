@@ -249,8 +249,15 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               <div className="text-xs font-bold text-[#ffdeac] tracking-widest">
                 || श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव {mandalConfig.festivalYear}
               </div>
-              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center justify-center gap-2.5">
+                <img
+                  src="/ganesha-line-art.png"
+                  alt=""
+                  className="h-12 w-12 object-contain drop-shadow-sm shrink-0"
+                />
+                <span>
+                  {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+                </span>
               </h1>
               <p className="text-xs text-[#ffdbcf]">
                 {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} • नोंदणी
@@ -309,7 +316,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               </div>
 
               {/* Donor Citation */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white p-5 rounded-2xl border border-[#efe8dc]">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#efe8dc]">
                 <div className="space-y-1">
                   <span className="text-xs font-bold text-[#5a4138]">
                     {lang === 'mr'
@@ -322,20 +329,13 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   <div className="text-xs text-[#5a4138]">{activePavti.address}</div>
                 </div>
 
-                <div className="space-y-1 md:text-right">
-                  <span className="text-xs font-bold text-[#5a4138]">
-                    {lang === 'mr' ? 'गोत्र / कौटुंबिक संकल्प' : 'Gotra / Family Sankalp'}
-                  </span>
-                  <div className="text-sm font-bold text-[#802a00]">
-                    {activePavti.gotra ||
-                      (lang === 'mr' ? 'संकल्प नोंदवलेला नाही' : 'General Blessing')}
-                  </div>
-                  {activePavti.miravnukSubType && (
+                {activePavti.miravnukSubType && (
+                  <div className="space-y-1 md:text-right">
                     <div className="text-xs text-emerald-700 font-semibold">
                       🎺 {activePavti.miravnukSubType}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* 100% Devotee Choice Itemized Seva Table */}
@@ -895,7 +895,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-[#5a4138] mb-1">
                   {lang === 'mr' ? 'मोबाईल क्रमांक (Mobile)' : 'Mobile Number'}
                 </label>
@@ -905,19 +905,6 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98200 12345"
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                  {lang === 'mr' ? 'गोत्र / संकल्प (Gotra)' : 'Gotra / Sankalp'}
-                </label>
-                <input
-                  type="text"
-                  value={gotra}
-                  onChange={(e) => setGotra(e.target.value)}
-                  placeholder={lang === 'mr' ? 'उदा. भारद्वाज गोत्र' : 'e.g., Bharadwaj Gotra'}
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
                 />
               </div>
@@ -1246,8 +1233,15 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   ? `सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
                   : `Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold">
-                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              <h2 className="text-xl sm:text-2xl font-extrabold flex items-center justify-center gap-2">
+                <img
+                  src="/ganesha-line-art.png"
+                  alt=""
+                  className="h-10 w-10 object-contain shrink-0"
+                />
+                <span>
+                  {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+                </span>
               </h2>
               <p className="text-xs">
                 {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} |{' '}
@@ -1279,17 +1273,10 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   ? 'पत्ता (Address / Wing / Flat): ___________________________________________________'
                   : 'Address / Wing / Flat No.: ______________________________________________________'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="border-b border-dashed border-neutral-400 pb-1">
-                  {lang === 'mr'
-                    ? 'मोबाईल क्र. (Mobile): _________________________'
-                    : 'Mobile No.: _________________________'}
-                </div>
-                <div className="border-b border-dashed border-neutral-400 pb-1">
-                  {lang === 'mr'
-                    ? 'गोत्र / संकल्प (Gotra): _________________________'
-                    : 'Gotra / Sankalp: _________________________'}
-                </div>
+              <div className="border-b border-dashed border-neutral-400 pb-1">
+                {lang === 'mr'
+                  ? 'मोबाईल क्र. (Mobile): ____________________________________________________________'
+                  : 'Mobile No.: _____________________________________________________________________'}
               </div>
               <div className="border-b border-dashed border-neutral-400 pb-1">
                 {lang === 'mr'

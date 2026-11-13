@@ -9,6 +9,7 @@ export type AppTab =
   | 'ledger'         // read_only_donation_ledger (public transparency ledger)
   | 'kharch'         // kharch_management + add_kharch_form
   | 'pending_queue'  // pending_pavti (admin UPI verification queue + pledged receivables)
+  | 'cash_handled'   // authorized cash collectors list + add/delete action + cash totals
   | 'feedback'       // x_feedback_form
   | 'admin';         // admin_only_login + committee settings
 

@@ -169,11 +169,24 @@ export function downloadOfficialPavtiPdf(
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `800 44px ${fontStack}`;
-  ctx.fillText(
-    lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn,
-    canvas.width / 2,
-    172
-  );
+  const headerTitle = lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn;
+  const logoImg =
+    typeof document !== 'undefined'
+      ? (document.querySelector('img[src="/ganesha-line-art.png"]') as HTMLImageElement | null)
+      : null;
+  if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+    const textWidth = ctx.measureText(headerTitle).width;
+    const iconSize = 56;
+    const gap = 14;
+    const totalW = iconSize + gap + textWidth;
+    const startX = (canvas.width - totalW) / 2;
+    ctx.drawImage(logoImg, startX, 128, iconSize, iconSize);
+    ctx.textAlign = 'left';
+    ctx.fillText(headerTitle, startX + iconSize + gap, 172);
+    ctx.textAlign = 'center';
+  } else {
+    ctx.fillText(headerTitle, canvas.width / 2, 172);
+  }
 
   ctx.fillStyle = '#FFDBCF';
   ctx.font = `600 22px ${fontStack}`;
@@ -241,12 +254,7 @@ export function downloadOfficialPavtiPdf(
 
   ctx.fillStyle = '#5A4138';
   ctx.font = `600 22px ${fontStack}`;
-  ctx.fillText(`पत्ता (Address): ${pavti.address}`, 126, 658);
-  ctx.fillText(
-    `गोत्र / संकल्प (Gotra): ${pavti.gotra || 'संकल्प नोंदवलेला नाही (कुटुंब कल्याणार्थ)'}`,
-    126,
-    700
-  );
+  ctx.fillText(`पत्ता (Address): ${pavti.address}`, 126, 668);
 
   // Amount Highlight Card
   ctx.fillStyle = '#FFF8E1';
@@ -457,8 +465,7 @@ export async function downloadBlankPavtiPdf(mandalConfig: MandalConfig, lang: La
     field(text('दिनांक (दिन/महिना/वर्ष)','Date (day/month/year)'),right,179,columnWidth);
     field(text('देणगीदाराचे पूर्ण नाव','Donor full name'),left,235,fullWidth);
     field(text('पत्ता / सोसायटी / विंग / फ्लॅट','Address / society / wing / flat'),left,289,fullWidth);
-    field(text('मोबाईल क्रमांक','Mobile number'),left,343,columnWidth);
-    field(text('गोत्र (ऐच्छिक)','Gotra (optional)'),right,343,columnWidth);
+    field(text('मोबाईल क्रमांक','Mobile number'),left,343,fullWidth);
     field(text('देणगी रक्कम (रुपये)','Donation amount (INR)'),left,397,columnWidth);
     field(text('रक्कम अक्षरी','Amount in words'),right,397,columnWidth);
     wrap(text('सेवा: [ ] पूजा  [ ] महाप्रसाद  [ ] मंडप  [ ] मिरवणूक  [ ] सांस्कृतिक  [ ] वस्तू दान','Allocation: [ ] Pooja  [ ] Prasad  [ ] Mandap  [ ] Procession  [ ] Cultural  [ ] In-kind'),left,top+458,fullWidth,23,2);

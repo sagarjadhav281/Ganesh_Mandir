@@ -71,6 +71,7 @@ import {
   AdminBankVerificationInput,
 } from './components/PendingAndAdminView';
 import { FeedbackView } from './components/FeedbackView';
+import { CashHandledListView } from './components/CashHandledListView';
 
 const ADMIN_LOGIN_EMAIL = (
   import.meta.env.VITE_ADMIN_LOGIN_EMAIL ||
@@ -1364,6 +1365,7 @@ export default function App() {
                   { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू पावती', en: 'Cash/In-Kind' },
                   { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
                   { id: 'pending_queue' as AppTab, mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
+                  { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
                   { id: 'feedback' as AppTab, mr: 'अभिप्राय', en: 'Feedback' },
                 ].map((nav) => <button key={nav.id} type="button" onClick={() => setActiveTab(nav.id)} className={`text-left rounded-xl px-3 py-2.5 text-xs font-bold ${activeTab === nav.id ? 'bg-[#fff0d6] text-[#9c3d08]' : 'text-[#4a382c] hover:bg-[#fff5e6]'}`}>{lang === 'mr' ? nav.mr : nav.en}</button>)}
               </div>
@@ -1417,6 +1419,7 @@ export default function App() {
             { id: 'ledger' as AppTab, mr: 'पारदर्शक ताळेबंद', en: 'Public Ledger' },
             { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Kharch' },
             { id: 'pending_queue' as AppTab, mr: 'UPI पडताळणी व येणे', en: 'Verify & Pledges' },
+            { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
             { id: 'feedback' as AppTab, mr: 'भाविक अभिप्राय', en: 'Feedback' },
           ].map((subNav) => (
             <button
@@ -1449,6 +1452,7 @@ export default function App() {
               { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'सार्वजनिक ताळेबंद', en: 'Public Ledger' },
               { id: 'kharch' as AppTab, icon: 'account_balance_wallet', mr: 'खर्च', en: 'Expenses' },
               { id: 'pending_queue' as AppTab, icon: 'verified_user', mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
+              { id: 'cash_handled' as AppTab, icon: 'payments', mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
               { id: 'feedback' as AppTab, icon: 'forum', mr: 'अभिप्राय', en: 'Feedback' },
             ].map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} aria-current={activeTab === item.id ? 'page' : undefined} className={`sidebar-link flex items-center gap-3 w-full rounded-xl px-3 py-3 text-left text-[13px] font-bold transition-all ${activeTab === item.id ? 'bg-[#d85e08] text-white shadow-md' : 'text-[#543d2e] hover:bg-[#ffedce]'}`}><span className="material-symbols-outlined text-[20px]">{item.icon}</span><span>{lang === 'mr' ? item.mr : item.en}</span>{item.id === 'pending_queue' && pendingActionCount > 0 && <span className="ml-auto rounded-full bg-[#ffefcf] px-1.5 text-[10px] text-[#9c3d08]">{pendingActionCount}</span>}</button>)}
           </nav>
@@ -1597,6 +1601,23 @@ export default function App() {
             onRejectSubmission={handleRejectSubmission}
             onAddPledgeReceivable={handleAddPledgeReceivable}
             onViewProof={handleViewProof}
+            onNavigate={setActiveTab}
+            showToast={showToast}
+          />
+        )}
+
+        {activeTab === 'cash_handled' && (
+          <CashHandledListView
+            lang={lang}
+            mandalConfig={mandalConfig}
+            verifiedDonations={verifiedDonations}
+            submissions={submissions}
+            isAdmin={isAdmin}
+            onSaveMandalConfig={handleSaveMandalConfig}
+            onSelectPavtiAndOpen={(pavti) => {
+              setSelectedPavti(pavti);
+              setActiveTab('digital_pavti');
+            }}
             onNavigate={setActiveTab}
             showToast={showToast}
           />

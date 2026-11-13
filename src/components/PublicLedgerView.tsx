@@ -1075,9 +1075,6 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                       : lang === 'mr'
                       ? 'गोपनीय पत्ता (संमतीशिवाय सार्वजनिक नाही)'
                       : 'Private Address (Consent Protected)'}
-                    {featuredPavti.publicDisplayConsent && featuredPavti.gotra
-                      ? ` • गोत्र: ${featuredPavti.gotra}`
-                      : ''}
                   </div>
                 </div>
 
@@ -1610,12 +1607,6 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                         ? '✓ वस्तू दान (In-Kind)'
                         : '✓ In-Kind Seva'}
                     </span>
-                    {displayGotra && (
-                      <>
-                        <span className="text-neutral-300">•</span>
-                        <span className="text-[#5a4138]">गोत्र: {displayGotra}</span>
-                      </>
-                    )}
                   </div>
 
                   <h4 className="text-base font-extrabold text-[#171c23]">{displayName}</h4>
