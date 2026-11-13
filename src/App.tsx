@@ -1337,7 +1337,7 @@ export default function App() {
             className="hidden"
           >
             {[
-              { id: 'overview' as AppTab, mr: 'मुख्य डॅशबोर्ड', en: 'Dashboard' },
+              { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
               { id: 'donate' as AppTab, mr: 'वर्गणी व सेवा', en: 'Donate Vargani' },
               { id: 'submitted' as AppTab, mr: 'पावती ट्रॅकिंग', en: 'Track Status' },
               { id: 'ledger' as AppTab, mr: 'पारदर्शक ताळेबंद', en: 'Public Ledger' },
@@ -1409,7 +1409,7 @@ export default function App() {
         {/* Secondary Horizontal Navigation Strip for Mobile, Tablet & Laptop (< 1280px) */}
         <div role="navigation" aria-label="Page navigation" className="lg:hidden bg-[#fffaf0] border-t border-[#f0e6d8] px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {[
-            { id: 'overview' as AppTab, mr: 'मुख्य डॅशबोर्ड', en: 'Dashboard' },
+            { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
             { id: 'donate' as AppTab, mr: 'वर्गणी द्या (UPI)', en: 'Donate UPI' },
             { id: 'submitted' as AppTab, mr: 'खाजगी पावती ट्रॅकर', en: 'Status Tracker' },
             { id: 'digital_pavti' as AppTab, mr: 'डिजिटल पावती', en: 'Digital Pavti' },
@@ -1441,7 +1441,7 @@ export default function App() {
           <div className="px-3 pb-5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#aa704b]">{lang === 'mr' ? 'मंडळ सेवा' : 'Mandal services'}</div>
           <nav aria-label="All pages" className="grid gap-1.5">
             {[
-              { id: 'overview' as AppTab, icon: 'home', mr: 'मुख्य डॅशबोर्ड', en: 'Dashboard' },
+              { id: 'overview' as AppTab, icon: 'home', mr: 'डॅशबोर्ड', en: 'Dashboard' },
               { id: 'donate' as AppTab, icon: 'qr_code_2', mr: 'वर्गणी द्या', en: 'Donate (UPI / Cash)' },
               { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'डिजिटल पावती', en: 'Digital Receipt' },
               { id: 'blank_pavti' as AppTab, icon: 'receipt', mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
