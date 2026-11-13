@@ -251,9 +251,9 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               </div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center justify-center gap-2.5">
                 <img
-                  src="/ganesha-line-art.png"
+                  src="/ganesha-line-art-gold.png"
                   alt=""
-                  className="h-12 w-12 object-contain drop-shadow-sm shrink-0"
+                  className="h-12 w-12 object-contain drop-shadow-sm shrink-0 text-[#feb300]"
                 />
                 <span>
                   {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}

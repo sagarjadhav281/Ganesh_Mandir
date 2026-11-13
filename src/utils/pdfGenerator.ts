@@ -172,7 +172,8 @@ export function downloadOfficialPavtiPdf(
   const headerTitle = lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn;
   const logoImg =
     typeof document !== 'undefined'
-      ? (document.querySelector('img[src="/ganesha-line-art.png"]') as HTMLImageElement | null)
+      ? ((document.querySelector('img[src="/ganesha-line-art-gold.png"]') ||
+          document.querySelector('img[src="/ganesha-line-art.png"]')) as HTMLImageElement | null)
       : null;
   if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
     const textWidth = ctx.measureText(headerTitle).width;
