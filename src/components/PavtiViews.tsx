@@ -22,11 +22,20 @@ interface DigitalPavtiProps {
   lang: Language;
   mandalConfig: MandalConfig;
   verifiedDonations: PublicDonation[];
+  submissions?: DonationSubmission[];
   selectedPavti: PublicDonation | null;
   onSelectPavti: (pavti: PublicDonation) => void;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
 }
+
+const DEFAULT_SEED_PHONES: Record<string, string> = {
+  'ASVMM-2026-1001': '9822011001',
+  'ASVMM-2026-1002': '9822011002',
+  'ASVMM-2026-1003': '9822011003',
+  'ASVMM-2026-1004': '9822011004',
+  'ASVMM-2026-1005': '9822011005',
+};
 
 /**
  * Recreates `digital_pavti` Stitch screen (`digital_pavti/code.html`):
@@ -37,12 +46,32 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   lang,
   mandalConfig,
   verifiedDonations,
+  submissions = [],
   selectedPavti,
   onSelectPavti,
   onNavigate,
   showToast,
 }) => {
+  const phoneByPavti = useMemo(() => {
+    const map = new Map<string, string>(Object.entries(DEFAULT_SEED_PHONES));
+    for (const sub of submissions) {
+      const cleanPhone = (sub.phone || '').trim();
+      if (sub.pavtiNumber && cleanPhone && !cleanPhone.startsWith('N/A')) {
+        map.set(sub.pavtiNumber, cleanPhone);
+      }
+    }
+    return map;
+  }, [submissions]);
+
+  const resolvePavtiPhone = (item: PublicDonation | null): string => {
+    if (!item) return '';
+    const direct = (item.phone || '').trim();
+    if (direct && !direct.startsWith('N/A')) return direct;
+    return phoneByPavti.get(item.pavtiNumber) || '';
+  };
+
   const activePavti = selectedPavti || verifiedDonations[0] || null;
+  const activePavtiPhone = resolvePavtiPhone(activePavti);
 
   const qrMatrix = useMemo(() => {
     const payload = activePavti
@@ -53,7 +82,11 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
 
   const handleDownloadPdf = () => {
     if (!activePavti) return;
-    downloadOfficialPavtiPdf(activePavti, mandalConfig, lang);
+    downloadOfficialPavtiPdf(
+      { ...activePavti, phone: activePavtiPhone || activePavti.phone },
+      mandalConfig,
+      lang
+    );
     showToast(
       lang === 'mr'
         ? `अधिकृत डिजिटल पावती #${activePavti.pavtiNumber}.pdf डाउनलोड झाली!`
@@ -153,6 +186,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
               {verifiedDonations.map((item) => {
                 const isSelected = item.id === activePavti.id;
+                const itemPhone = resolvePavtiPhone(item);
                 return (
                   <button
                     key={item.id}
@@ -171,6 +205,12 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                     <div className="font-bold text-xs text-[#171c23] truncate mt-0.5">
                       {item.donorName}
                     </div>
+                    {itemPhone && (
+                      <div className="text-[11px] font-mono text-[#5a4138] mt-0.5">
+                        {lang === 'mr' ? 'मोबाईल क्र.: ' : 'Mobile: '}
+                        {itemPhone}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between mt-1">
                       <span className="text-[11px] text-[#5a4138]">
                         {item.paymentMode === 'upi_qr'
@@ -327,6 +367,12 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                     {activePavti.donorName}
                   </div>
                   <div className="text-xs text-[#5a4138]">{activePavti.address}</div>
+                  {activePavtiPhone && (
+                    <div className="text-xs font-mono font-bold text-[#5a4138]">
+                      {lang === 'mr' ? 'मोबाईल क्र.: ' : 'Mobile No.: '}
+                      {activePavtiPhone}
+                    </div>
+                  )}
                 </div>
 
                 {activePavti.miravnukSubType && (

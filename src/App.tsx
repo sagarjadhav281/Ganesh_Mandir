@@ -1537,6 +1537,7 @@ export default function App() {
             lang={lang}
             mandalConfig={mandalConfig}
             verifiedDonations={verifiedDonations}
+            submissions={submissions}
             selectedPavti={selectedPavti}
             onSelectPavti={setSelectedPavti}
             onNavigate={setActiveTab}

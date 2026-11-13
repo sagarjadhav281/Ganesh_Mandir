@@ -138,6 +138,7 @@ export interface PublicDonation {
   pavtiNumber: string;
   donorName: string;
   address: string;
+  phone?: string;
   gotra: string;
   publicDisplayConsent?: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';

@@ -255,7 +255,10 @@ export function downloadOfficialPavtiPdf(
 
   ctx.fillStyle = '#5A4138';
   ctx.font = `600 22px ${fontStack}`;
-  ctx.fillText(`पत्ता (Address): ${pavti.address}`, 126, 668);
+  ctx.fillText(`पत्ता (Address): ${pavti.address}`, 126, 658);
+  if (pavti.phone && !pavti.phone.startsWith('N/A')) {
+    ctx.fillText(`मोबाईल क्र. (Mobile No.): ${pavti.phone}`, 126, 700);
+  }
 
   // Amount Highlight Card
   ctx.fillStyle = '#FFF8E1';
