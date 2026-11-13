@@ -1341,7 +1341,7 @@ export default function App() {
               { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
               { id: 'donate' as AppTab, mr: 'वर्गणी व सेवा', en: 'Donate Vargani' },
               { id: 'submitted' as AppTab, mr: 'पावती ट्रॅकिंग', en: 'Track Status' },
-              { id: 'ledger' as AppTab, mr: 'पारदर्शक ताळेबंद', en: 'Public Ledger' },
+              { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
             ].map((nav) => (
               <button
                 key={nav.id}
@@ -1416,7 +1416,7 @@ export default function App() {
             { id: 'submitted' as AppTab, mr: 'खाजगी पावती ट्रॅकर', en: 'Status Tracker' },
             { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू व कोरी पावती', en: 'Cash/In-Kind Pavti' },
-            { id: 'ledger' as AppTab, mr: 'पारदर्शक ताळेबंद', en: 'Public Ledger' },
+            { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
             { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Kharch' },
             { id: 'pending_queue' as AppTab, mr: 'UPI पडताळणी व येणे', en: 'Verify & Pledges' },
             { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
@@ -1449,7 +1449,7 @@ export default function App() {
               { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
               { id: 'blank_pavti' as AppTab, icon: 'receipt', mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
               { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती स्थिती', en: 'Track Status' },
-              { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'सार्वजनिक ताळेबंद', en: 'Public Ledger' },
+              { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
               { id: 'kharch' as AppTab, icon: 'account_balance_wallet', mr: 'खर्च', en: 'Expenses' },
               { id: 'pending_queue' as AppTab, icon: 'verified_user', mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
               { id: 'cash_handled' as AppTab, icon: 'payments', mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
@@ -1708,7 +1708,7 @@ export default function App() {
           { id: 'overview' as AppTab, icon: 'home', mr: 'मुख्य', en: 'Home' },
           { id: 'donate' as AppTab, icon: 'volunteer_activism', mr: 'वर्गणी द्या', en: 'Donate' },
           { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'पावती', en: 'Pavti' },
-          { id: 'ledger' as AppTab, icon: 'account_balance_wallet', mr: 'ताळेबंद', en: 'Ledger' },
+          { id: 'ledger' as AppTab, icon: 'account_balance_wallet', mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
           { id: 'kharch' as AppTab, icon: 'donut_small', mr: 'खर्च', en: 'Kharch' },
         ].map((item) => {
           const active = activeTab === item.id;
