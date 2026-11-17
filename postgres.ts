@@ -704,6 +704,244 @@ export function registerPostgresRoutes(app: Express) {
     }
   });
 
+  app.get('/api/tracking/search', async (req, res, next) => {
+    try {
+      await initPostgres();
+      const toAsciiDigits = (str: string) =>
+        str.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+
+      const rawRefInput = toAsciiDigits(String(req.query.ref || ''))
+        .trim()
+        .replace(/^#+/, '')
+        .trim()
+        .toLowerCase();
+      const rawPhoneDigits = toAsciiDigits(String(req.query.phone || '')).replace(/\D/g, '');
+      const phone10 = rawPhoneDigits.length >= 10 ? rawPhoneDigits.slice(-10) : rawPhoneDigits;
+
+      if (!rawRefInput && !rawPhoneDigits) {
+        return void res.json({ tracking: null, matches: [] });
+      }
+
+      const [subResult, pubResult, trackResult] = await Promise.all([
+        pool.query(
+          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationSubmissions' ORDER BY updated_at DESC`
+        ),
+        pool.query(
+          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'publicDonations' ORDER BY updated_at DESC`
+        ),
+        pool.query(
+          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationTracking' ORDER BY updated_at DESC`
+        ),
+      ]);
+
+      // Map of pavtiNumber (lowercase) -> publicDonations row id
+      const pubByPavti = new Map<string, { id: string; data: any }>();
+      const pubById = new Map<string, { id: string; data: any }>();
+      for (const row of pubResult.rows) {
+        pubById.set(String(row.id), row);
+        const pNo = String(row.data?.pavtiNumber || '').trim().toLowerCase();
+        if (pNo && !pubByPavti.has(pNo)) {
+          pubByPavti.set(pNo, row);
+        }
+      }
+
+      const matchesRef = (data: any, id: string): number => {
+        if (!rawRefInput) return 0;
+        const utr = toAsciiDigits(String(data?.utrReference || '')).trim().toLowerCase();
+        const pavti = toAsciiDigits(String(data?.pavtiNumber || ''))
+          .trim()
+          .replace(/^#+/, '')
+          .toLowerCase();
+        const docId = toAsciiDigits(String(id || '')).trim().toLowerCase();
+        const donor = String(data?.donorName || '').trim().toLowerCase();
+
+        if (pavti === rawRefInput || utr === rawRefInput || docId === rawRefInput) {
+          return 100; // exact match
+        }
+        if (pavti.endsWith(`-${rawRefInput}`) || docId.endsWith(`_${rawRefInput}`)) {
+          return 90; // exact sequence suffix match like "1015" -> "ASVMM-2026-1015"
+        }
+        if (
+          rawRefInput.length >= 3 &&
+          (pavti.includes(rawRefInput) ||
+            utr.includes(rawRefInput) ||
+            docId.includes(rawRefInput) ||
+            donor.includes(rawRefInput))
+        ) {
+          return 70;
+        }
+        return 0;
+      };
+
+      const matchesPhone = (data: any): number => {
+        if (!rawPhoneDigits) return 0;
+        const digits = toAsciiDigits(String(data?.phone || '')).replace(/\D/g, '');
+        if (!digits) return 0;
+        if (digits === rawPhoneDigits) return 100;
+        if (digits.length >= 10 && phone10.length === 10 && digits.slice(-10) === phone10) {
+          return 100;
+        }
+        if (rawPhoneDigits.length >= 6 && digits.endsWith(rawPhoneDigits)) {
+          return 80;
+        }
+        return 0;
+      };
+
+      const buildTrackingFromSub = (row: any) => {
+        const sub = row.data || {};
+        const pavtiStr = String(sub.pavtiNumber || '').trim();
+        const linkedPub =
+          pubById.get(`pub_${row.id}`) ||
+          (pavtiStr ? pubByPavti.get(pavtiStr.toLowerCase()) : undefined);
+
+        const rawStatus = String(sub.status || '').trim();
+        const isCounterOrVerified =
+          rawStatus === 'verified' ||
+          Boolean(linkedPub) ||
+          String(row.id || '').startsWith('counter_') ||
+          String(sub.utrReference || '').toUpperCase() === 'COUNTER-VERIFIED' ||
+          pavtiStr.toUpperCase().startsWith('ASVMM-');
+
+        const normalizedStatus = isCounterOrVerified
+          ? 'verified'
+          : rawStatus === 'rejected' || rawStatus === 'clarification_requested'
+          ? rawStatus
+          : 'pending_verification';
+
+        const utrStr = String(sub.utrReference || '').trim();
+        const isNumericUtr = /^\d{8,}$/.test(utrStr);
+        const utrMasked = isNumericUtr
+          ? `${'*'.repeat(Math.max(0, utrStr.length - 4))}${utrStr.slice(-4)}`
+          : utrStr || pavtiStr;
+
+        return {
+          trackingTokenHash: String(sub.trackingTokenHash || ''),
+          submissionId: String(row.id),
+          pavtiNumber: pavtiStr || String(linkedPub?.data?.pavtiNumber || ''),
+          donorName: String(sub.donorName || linkedPub?.data?.donorName || ''),
+          amount: Number(sub.amount ?? linkedPub?.data?.amount ?? 0),
+          allocPooja: Number(sub.allocPooja ?? linkedPub?.data?.allocPooja ?? 0),
+          allocPrasad: Number(sub.allocPrasad ?? linkedPub?.data?.allocPrasad ?? 0),
+          allocCultural: Number(sub.allocCultural ?? linkedPub?.data?.allocCultural ?? 0),
+          allocMandap: Number(sub.allocMandap ?? linkedPub?.data?.allocMandap ?? 0),
+          allocMiravnuk: Number(sub.allocMiravnuk ?? linkedPub?.data?.allocMiravnuk ?? 0),
+          miravnukSubType: String(sub.miravnukSubType || linkedPub?.data?.miravnukSubType || ''),
+          utrMasked,
+          status: normalizedStatus,
+          adminNote: String(sub.adminNote || ''),
+          verifiedBy: String(sub.verifiedBy || linkedPub?.data?.verifiedBy || ''),
+          publicDonationId: linkedPub
+            ? String(linkedPub.id)
+            : normalizedStatus === 'verified'
+            ? `pub_${row.id}`
+            : '',
+          createdAt: sub.createdAt || row.created_at,
+          updatedAt: sub.updatedAt || row.updated_at,
+        };
+      };
+
+      const scoredMatches: Array<{ score: number; record: any }> = [];
+      const seenKeys = new Set<string>();
+
+      for (const row of subResult.rows) {
+        const refScore = matchesRef(row.data, row.id);
+        const phoneScore = matchesPhone(row.data);
+
+        let score = 0;
+        if (rawRefInput && rawPhoneDigits) {
+          if (refScore > 0 && phoneScore > 0) score = refScore + phoneScore + 50;
+          else if (refScore > 0) score = refScore;
+          else if (phoneScore > 0) score = phoneScore;
+        } else if (rawRefInput) {
+          score = refScore;
+        } else if (rawPhoneDigits) {
+          score = phoneScore;
+        }
+
+        if (score > 0) {
+          const built = buildTrackingFromSub(row);
+          const key = built.pavtiNumber || built.submissionId;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            scoredMatches.push({ score, record: built });
+          }
+        }
+      }
+
+      for (const row of pubResult.rows) {
+        const refScore = matchesRef(row.data, row.id);
+        const phoneScore = matchesPhone(row.data);
+
+        let score = 0;
+        if (rawRefInput && rawPhoneDigits) {
+          if (refScore > 0 && phoneScore > 0) score = refScore + phoneScore + 50;
+          else if (refScore > 0) score = refScore;
+          else if (phoneScore > 0) score = phoneScore;
+        } else if (rawRefInput) {
+          score = refScore;
+        } else if (rawPhoneDigits) {
+          score = phoneScore;
+        }
+
+        if (score > 0) {
+          const pub = row.data || {};
+          const key = String(pub.pavtiNumber || row.id);
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            scoredMatches.push({
+              score,
+              record: {
+                trackingTokenHash: '',
+                submissionId: String(row.id).replace(/^pub_/, ''),
+                pavtiNumber: String(pub.pavtiNumber || ''),
+                donorName: String(pub.donorName || ''),
+                amount: Number(pub.amount || 0),
+                allocPooja: Number(pub.allocPooja || 0),
+                allocPrasad: Number(pub.allocPrasad || 0),
+                allocCultural: Number(pub.allocCultural || 0),
+                allocMandap: Number(pub.allocMandap || 0),
+                allocMiravnuk: Number(pub.allocMiravnuk || 0),
+                miravnukSubType: String(pub.miravnukSubType || ''),
+                utrMasked: String(pub.pavtiNumber || ''),
+                status: 'verified',
+                adminNote: '',
+                verifiedBy: String(pub.verifiedBy || ''),
+                publicDonationId: String(row.id),
+                createdAt: pub.createdAt || row.created_at,
+                updatedAt: row.updated_at,
+              },
+            });
+          }
+        }
+      }
+
+      if (rawRefInput && scoredMatches.length === 0) {
+        for (const row of trackResult.rows) {
+          const refScore = matchesRef(row.data, row.id);
+          if (refScore > 0) {
+            scoredMatches.push({
+              score: refScore,
+              record: {
+                ...(row.data || {}),
+                trackingTokenHash: row.id,
+              },
+            });
+          }
+        }
+      }
+
+      scoredMatches.sort((a, b) => b.score - a.score);
+      const matches = scoredMatches.map((m) => m.record);
+
+      res.json({
+        tracking: matches[0] || null,
+        matches,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/documents/:collection/:id', async (req, res, next) => {
     try {
       await initPostgres();

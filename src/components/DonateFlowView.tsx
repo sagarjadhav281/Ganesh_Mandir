@@ -1364,27 +1364,26 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
   onClearRecentSubmission,
   onNavigate,
 }) => {
-  const [trackUtr, setTrackUtr] = useState(submission?.utrReference || submission?.pavtiNumber || '');
-  const [trackPhone, setTrackPhone] = useState(submission?.phone || '');
+  const [trackUtr, setTrackUtr] = useState('');
+  const [trackPhone, setTrackPhone] = useState('');
   const [activeTokenHash, setActiveTokenHash] = useState<string>(
     submission?.trackingTokenHash || ''
   );
   const [liveTrackingDoc, setLiveTrackingDoc] = useState<DonationTracking | null>(null);
+  const [matchedResults, setMatchedResults] = useState<DonationTracking[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [trackError, setTrackError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (submission?.trackingTokenHash) {
+    if (!hasSearched && submission?.trackingTokenHash) {
       setActiveTokenHash(submission.trackingTokenHash);
-      setTrackUtr(submission.utrReference || submission.pavtiNumber);
-      setTrackPhone(submission.phone);
     }
-  }, [submission]);
+  }, [submission, hasSearched]);
 
   // Attach real-time PostgreSQL listener to /donationTracking/{activeTokenHash}
   useEffect(() => {
     if (!activeTokenHash || activeTokenHash.length !== 64) {
-      setLiveTrackingDoc(null);
       return;
     }
 
@@ -1407,38 +1406,141 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
     return () => unsub();
   }, [activeTokenHash]);
 
+  const toAsciiDigits = (value: string) =>
+    value.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+
   const handlePrivateLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     setTrackError(null);
 
-    const cleanUtr = trackUtr.trim();
-    const cleanPhone = trackPhone.replace(/\D/g, '');
+    const cleanUtr = toAsciiDigits(trackUtr).trim().replace(/^#+/, '').trim();
+    const cleanPhone = toAsciiDigits(trackPhone).replace(/\D/g, '');
+    const hasUtr = cleanUtr.length > 0;
+    const hasPhone = cleanPhone.length > 0;
 
-    if (cleanUtr.length < 6 || cleanPhone.length < 10) {
+    if (!hasUtr && !hasPhone) {
       setTrackError(
         lang === 'mr'
-          ? 'कृपया पेमेंट संदर्भ किंवा विनंती क्रमांक आणि १०-अंकी मोबाईल क्रमांक टाका.'
-          : 'Please enter your payment reference or request number and 10-digit mobile number.'
+          ? 'कृपया पेमेंट संदर्भ/विनंती क्रमांक किंवा मोबाईल क्रमांक यापैकी किमान एक माहिती टाका.'
+          : 'Please enter either your payment reference/request number or your mobile number.'
       );
       return;
     }
 
+    if (!hasUtr && hasPhone && cleanPhone.length < 6) {
+      setTrackError(
+        lang === 'mr'
+          ? 'कृपया वैध मोबाईल क्रमांक टाका.'
+          : 'Please enter a valid mobile number.'
+      );
+      return;
+    }
+
+    setHasSearched(true);
     setIsChecking(true);
     try {
-      const tokenHash = await computeTrackingTokenHash(cleanUtr, cleanPhone);
-      const snap = await getDoc(doc(db, 'donationTracking', tokenHash));
-      if (snap.exists()) {
-        setActiveTokenHash(tokenHash);
-        setLiveTrackingDoc({
-          ...(snap.data() as Omit<DonationTracking, 'trackingTokenHash'>),
-          trackingTokenHash: snap.id,
+      let foundRecord: DonationTracking | null = null;
+      let allMatches: DonationTracking[] = [];
+
+      // 1. Query backend single-or-dual field lookup endpoint (/api/tracking/search)
+      const params = new URLSearchParams();
+      if (hasUtr) params.set('ref', cleanUtr);
+      if (hasPhone) params.set('phone', cleanPhone);
+      const res = await fetch(`/api/tracking/search?${params.toString()}`);
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          tracking?: DonationTracking | null;
+          matches?: DonationTracking[];
+        };
+        if (payload?.tracking) {
+          foundRecord = payload.tracking;
+          allMatches = Array.isArray(payload.matches) && payload.matches.length > 0
+            ? payload.matches
+            : [payload.tracking];
+        }
+      }
+
+      // 2. If both fields are provided and not found yet, check capability token hash directly
+      if (!foundRecord && cleanUtr.length >= 6 && cleanPhone.length >= 10) {
+        const tokenHash = await computeTrackingTokenHash(cleanUtr, cleanPhone);
+        const snap = await getDoc(doc(db, 'donationTracking', tokenHash));
+        if (snap.exists()) {
+          foundRecord = {
+            ...(snap.data() as Omit<DonationTracking, 'trackingTokenHash'>),
+            trackingTokenHash: snap.id,
+          };
+          allMatches = [foundRecord];
+        }
+      }
+
+      // 3. Fallback check against in-memory verifiedDonations if still not found
+      if (!foundRecord) {
+        const lowerRef = cleanUtr.toLowerCase();
+        const phone10 = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone;
+        const localMatches = verifiedDonations.filter((v) => {
+          const pavtiLower = v.pavtiNumber.toLowerCase();
+          const matchRef =
+            hasUtr &&
+            (pavtiLower === lowerRef ||
+              pavtiLower.endsWith(`-${lowerRef}`) ||
+              v.id.toLowerCase() === lowerRef ||
+              (lowerRef.length >= 3 &&
+                (pavtiLower.includes(lowerRef) || v.donorName.toLowerCase().includes(lowerRef))));
+          const vPhoneDigits = toAsciiDigits(v.phone || '').replace(/\D/g, '');
+          const matchPhone =
+            hasPhone &&
+            vPhoneDigits.length > 0 &&
+            (vPhoneDigits === cleanPhone ||
+              (vPhoneDigits.length >= 10 &&
+                phone10.length === 10 &&
+                vPhoneDigits.slice(-10) === phone10) ||
+              (cleanPhone.length >= 6 && vPhoneDigits.endsWith(cleanPhone)));
+
+          if (hasUtr && hasPhone) return matchRef || matchPhone;
+          if (hasUtr) return matchRef;
+          return matchPhone;
         });
+
+        if (localMatches.length > 0) {
+          allMatches = localMatches.map((m) => ({
+            trackingTokenHash: '',
+            submissionId: m.id.replace(/^pub_/, ''),
+            pavtiNumber: m.pavtiNumber,
+            donorName: m.donorName,
+            amount: m.amount,
+            allocPooja: m.allocPooja,
+            allocPrasad: m.allocPrasad,
+            allocCultural: m.allocCultural,
+            allocMandap: m.allocMandap,
+            allocMiravnuk: m.allocMiravnuk,
+            miravnukSubType: m.miravnukSubType,
+            utrMasked: m.pavtiNumber,
+            status: 'verified',
+            adminNote: '',
+            verifiedBy: m.verifiedBy,
+            publicDonationId: m.id,
+            createdAt: m.createdAt,
+          }));
+          foundRecord = allMatches[0];
+        }
+      }
+
+      if (foundRecord) {
+        setActiveTokenHash(
+          foundRecord.trackingTokenHash && foundRecord.trackingTokenHash.length === 64
+            ? foundRecord.trackingTokenHash
+            : ''
+        );
+        setLiveTrackingDoc(foundRecord);
+        setMatchedResults(allMatches);
       } else {
+        setActiveTokenHash('');
         setLiveTrackingDoc(null);
+        setMatchedResults([]);
         setTrackError(
           lang === 'mr'
-            ? 'या संदर्भ/विनंती क्रमांक आणि मोबाईल क्रमांकाशी जुळणारी देणगी नोंद सापडली नाही.'
-            : 'No donation matched this reference or request number and mobile number.'
+            ? 'या माहितीशी जुळणारी कोणतीही देणगी किंवा पावती नोंद सापडली नाही.'
+            : 'No donation or receipt record matched the entered information.'
         );
       }
     } catch {
@@ -1452,47 +1554,70 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
     }
   };
 
-  // Merge live PostgreSQL tracking doc with local submission fallback
-  const effectiveStatus = liveTrackingDoc?.status || submission?.status || 'pending_verification';
-  const effectivePavtiNo = liveTrackingDoc?.pavtiNumber || submission?.pavtiNumber || '';
-  const effectiveDonorName = liveTrackingDoc?.donorName || submission?.donorName || '';
-  const effectiveAmount = liveTrackingDoc ? liveTrackingDoc.amount : submission?.amount || 0;
+  // Isolate manual search results from local submission fallback so stale localStorage never overrides searches
+  const useSearchResult = hasSearched || Boolean(liveTrackingDoc);
+  const fallbackSub = useSearchResult ? null : submission;
+
+  const effectiveStatus =
+    liveTrackingDoc?.status || fallbackSub?.status || 'pending_verification';
+  const effectivePavtiNo = liveTrackingDoc?.pavtiNumber || fallbackSub?.pavtiNumber || '';
+  const effectiveDonorName = liveTrackingDoc?.donorName || fallbackSub?.donorName || '';
+  const effectiveAmount = liveTrackingDoc ? liveTrackingDoc.amount : fallbackSub?.amount || 0;
   const effectiveAllocPooja = liveTrackingDoc
     ? liveTrackingDoc.allocPooja
-    : submission?.allocPooja || 0;
+    : fallbackSub?.allocPooja || 0;
   const effectiveAllocPrasad = liveTrackingDoc
     ? liveTrackingDoc.allocPrasad
-    : submission?.allocPrasad || 0;
+    : fallbackSub?.allocPrasad || 0;
   const effectiveAllocCultural = liveTrackingDoc
     ? liveTrackingDoc.allocCultural
-    : submission?.allocCultural || 0;
+    : fallbackSub?.allocCultural || 0;
   const effectiveAllocMandap = liveTrackingDoc
     ? liveTrackingDoc.allocMandap
-    : submission?.allocMandap || 0;
+    : fallbackSub?.allocMandap || 0;
   const effectiveAllocMiravnuk = liveTrackingDoc
     ? liveTrackingDoc.allocMiravnuk
-    : submission?.allocMiravnuk || 0;
-  const effectiveMiravnukSub =
-    liveTrackingDoc?.miravnukSubType || submission?.miravnukSubType || '';
-  const effectiveAdminNote = liveTrackingDoc?.adminNote || submission?.adminNote || '';
-  const effectiveVerifiedBy = liveTrackingDoc?.verifiedBy || submission?.verifiedBy || '';
+    : fallbackSub?.allocMiravnuk || 0;
+  const effectiveMiravnukSub = liveTrackingDoc
+    ? liveTrackingDoc.miravnukSubType
+    : fallbackSub?.miravnukSubType || '';
+  const effectiveAdminNote = liveTrackingDoc
+    ? liveTrackingDoc.adminNote
+    : fallbackSub?.adminNote || '';
+  const effectiveVerifiedBy = liveTrackingDoc
+    ? liveTrackingDoc.verifiedBy
+    : fallbackSub?.verifiedBy || '';
 
-  // Match verified PublicDonation in ledger if verified
-  const matchedVerified = verifiedDonations.find(
-    (v) =>
-      (liveTrackingDoc?.publicDonationId && v.id === liveTrackingDoc.publicDonationId) ||
-      (submission && v.id === `pub_${submission.id}`) ||
-      (effectivePavtiNo && v.pavtiNumber.toLowerCase() === effectivePavtiNo.toLowerCase())
-  );
+  // Match verified PublicDonation in ledger strictly for the active record
+  const matchedVerified = verifiedDonations.find((v) => {
+    if (liveTrackingDoc) {
+      return (
+        (liveTrackingDoc.publicDonationId && v.id === liveTrackingDoc.publicDonationId) ||
+        (liveTrackingDoc.submissionId &&
+          (v.id === `pub_${liveTrackingDoc.submissionId}` ||
+            v.id === liveTrackingDoc.submissionId)) ||
+        (liveTrackingDoc.pavtiNumber &&
+          v.pavtiNumber.toLowerCase() === liveTrackingDoc.pavtiNumber.toLowerCase())
+      );
+    }
+    if (fallbackSub) {
+      return (
+        v.id === `pub_${fallbackSub.id}` ||
+        (fallbackSub.pavtiNumber &&
+          v.pavtiNumber.toLowerCase() === fallbackSub.pavtiNumber.toLowerCase())
+      );
+    }
+    return false;
+  });
 
   const isVerified = effectiveStatus === 'verified' || Boolean(matchedVerified);
   const isRejected = effectiveStatus === 'rejected';
   const isClarificationRequested = effectiveStatus === 'clarification_requested';
-  const hasRecord = Boolean(liveTrackingDoc || submission);
+  const hasRecord = Boolean(liveTrackingDoc || fallbackSub);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      {/* Private Donor Lookup Card (UTR + Phone Capability Token Verification) */}
+      {/* Private Donor Lookup Card (Single or Dual Field Lookup) */}
       <div className="bg-white rounded-2xl p-5 border border-[#efe8dc] shadow-xs space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
@@ -1501,18 +1626,18 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               <span>
                 {lang === 'mr'
                   ? 'खाजगी पावती स्थिती ट्रॅकर (Private Donor Payment Status Tracker)'
-                  : 'Private Donor Payment Status Tracker (Zero-PII Capability Lookup)'}
+                  : 'Private Donor Payment Status Tracker'}
               </span>
             </div>
             <h3 className="text-base font-extrabold text-[#171c23]">
               {lang === 'mr'
-                ? 'पेमेंट संदर्भ किंवा विनंती क्रमांक आणि मोबाईल क्रमांक टाकून स्थिती तपासा'
-                : 'Check status using your payment reference or request number and mobile number.'}
+                ? 'पेमेंट संदर्भ/विनंती क्रमांक किंवा मोबाईल क्रमांक टाकून पावती तपासा'
+                : 'Check receipt status using your payment reference/request number or mobile number.'}
             </h3>
             <p className="text-xs text-[#5a4138]">
               {lang === 'mr'
-                ? 'गोपनीयतेसाठी अचूक संदर्भ किंवा विनंती क्रमांक आणि मोबाईल क्रमांक एकत्र आवश्यक आहेत.'
-                : 'For privacy, the exact reference or request number and mobile number are both needed.'}
+                ? 'दोन्हीपैकी कोणतीही एक माहिती (पेमेंट संदर्भ/पावती क्रमांक किंवा मोबाईल क्रमांक) टाकून आपण आपला व्यवहार शोधू शकता.'
+                : 'Enter either your payment reference/receipt number or your mobile number to search your transaction.'}
             </p>
           </div>
         </div>
@@ -1520,30 +1645,28 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
         <form onSubmit={handlePrivateLookup} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-5">
             <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
-              {lang === 'mr' ? 'पेमेंट संदर्भ किंवा विनंती क्रमांक *' : 'Payment reference or request number *'}
+              {lang === 'mr' ? 'पेमेंट संदर्भ किंवा विनंती क्रमांक' : 'Payment reference or request number'}
             </label>
             <input
               type="text"
-              required
               value={trackUtr}
               aria-label={lang === 'mr' ? 'पावती ट्रॅकिंग संदर्भ' : 'Receipt tracking reference'}
               onChange={(e) => setTrackUtr(e.target.value)}
-              placeholder={lang === 'mr' ? 'पेमेंट संदर्भ किंवा REQ क्रमांक' : 'Payment reference or REQ number'}
+              placeholder={lang === 'mr' ? 'उदा. ASVMM-2026-1015 किंवा UTR' : 'e.g., ASVMM-2026-1015 or UTR'}
               className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-[#fcfbf7] font-mono text-xs"
             />
           </div>
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
-              {lang === 'mr' ? '१०-अंकी मोबाईल क्रमांक *' : '10-Digit Mobile No. *'}
+              {lang === 'mr' ? '१०-अंकी मोबाईल क्रमांक' : '10-Digit Mobile No.'}
             </label>
             <input
               type="tel"
-              required
               inputMode="numeric"
               value={trackPhone}
               aria-label={lang === 'mr' ? 'ट्रॅकिंग मोबाईल क्रमांक' : 'Tracking mobile number'}
               onChange={(e) => setTrackPhone(e.target.value)}
-              placeholder={lang === 'mr' ? 'उदा. 9820012345' : 'e.g., 9820012345'}
+              placeholder={lang === 'mr' ? 'उदा. 9822011001' : 'e.g., 9822011001'}
               className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-[#fcfbf7] font-mono text-xs"
             />
           </div>
@@ -1564,7 +1687,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                     ? 'शोधत आहे...'
                     : 'Checking...'
                   : lang === 'mr'
-                  ? 'स्थिती तपासा'
+                  ? 'पावती तपासा'
                   : 'Check Status'}
               </span>
             </button>
@@ -1580,6 +1703,44 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
             <span>{trackError}</span>
           </div>
         )}
+
+        {matchedResults.length > 1 && (
+          <div className="pt-2 border-t border-[#efe8dc] space-y-2">
+            <div className="text-[11px] font-bold text-[#5a4138]">
+              {lang === 'mr'
+                ? `या माहितीशी जुळणाऱ्या ${matchedResults.length} नोंदी सापडल्या (पावती निवडा):`
+                : `Found ${matchedResults.length} matching records (select a receipt):`}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {matchedResults.map((item) => {
+                const isSelected =
+                  liveTrackingDoc?.submissionId === item.submissionId &&
+                  liveTrackingDoc?.pavtiNumber === item.pavtiNumber;
+                return (
+                  <button
+                    key={`${item.submissionId}_${item.pavtiNumber}`}
+                    type="button"
+                    onClick={() => {
+                      setLiveTrackingDoc(item);
+                      setActiveTokenHash(
+                        item.trackingTokenHash && item.trackingTokenHash.length === 64
+                          ? item.trackingTokenHash
+                          : ''
+                      );
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#a43700] text-white border-[#a43700]'
+                        : 'bg-[#fcfbf7] text-[#171c23] border-[#e2d9cc] hover:bg-[#fff0d6]'
+                    }`}
+                  >
+                    #{item.pavtiNumber} • {item.donorName} ({formatINR(item.amount, lang)})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {!hasRecord ? (
@@ -1590,8 +1751,8 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-[#171c23]">
               {lang === 'mr'
-                ? 'वरील बॉक्समध्ये तुमचा संदर्भ/विनंती क्रमांक आणि मोबाईल नंबर टाका'
-                : 'Enter your reference or request number and mobile number above.'}
+                ? 'वरील बॉक्समध्ये तुमचा संदर्भ/विनंती क्रमांक किंवा मोबाईल नंबर टाका'
+                : 'Enter your reference/request number or mobile number above.'}
             </h2>
             <p className="text-xs text-[#5a4138] max-w-md mx-auto">
               {lang === 'mr'
@@ -1773,11 +1934,11 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                   </span>
                   <span className="font-bold text-[#171c23] text-right">{effectiveDonorName}</span>
                 </div>
-                {submission?.address && (
+                {(matchedVerified?.address || fallbackSub?.address) && (
                   <div className="flex justify-between gap-4">
                     <span className="text-[#5a4138]">{lang === 'mr' ? 'पत्ता:' : 'Address:'}</span>
                     <span className="font-medium text-[#171c23] text-right">
-                      {submission.address}
+                      {matchedVerified?.address || fallbackSub?.address}
                     </span>
                   </div>
                 )}
@@ -1786,7 +1947,9 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                     {lang === 'mr' ? 'पेमेंट संदर्भ:' : 'Payment reference:'}
                   </span>
                   <span className="font-mono font-bold text-[#802a00]">
-                    {liveTrackingDoc?.utrMasked || submission?.utrReference || 'N/A'}
+                    {liveTrackingDoc
+                      ? liveTrackingDoc.utrMasked || liveTrackingDoc.pavtiNumber || 'N/A'
+                      : fallbackSub?.utrReference || fallbackSub?.pavtiNumber || 'N/A'}
                   </span>
                 </div>
                 {effectiveVerifiedBy && (
