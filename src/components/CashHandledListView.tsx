@@ -45,11 +45,18 @@ function parseCollectors(raw: string): string[] {
   return result;
 }
 
-function extractCollectorFromNote(note: string | undefined, verifiedBy: string | undefined): string {
-  const cleanNote = (note || '').trim();
-  const match = cleanNote.match(/^Cash handed to\s+(.+)$/i);
-  if (match && match[1]) {
-    return match[1].trim();
+function extractCollectorFromNote(
+  note: string | undefined,
+  verifiedBy: string | undefined,
+  utrReference?: string
+): string {
+  for (const candidate of [utrReference, note]) {
+    const clean = (candidate || '').trim();
+    if (!clean) continue;
+    const match = clean.match(/Cash handed to:?\s+([^\]]+)$/i);
+    if (match && match[1]) {
+      return match[1].trim();
+    }
   }
   const cleanVerified = (verifiedBy || '').trim();
   if (cleanVerified) {
@@ -85,7 +92,11 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
     const map = new Map<string, string>();
     for (const sub of submissions) {
       if (sub.paymentMode === 'cash') {
-        const extracted = extractCollectorFromNote(sub.adminNote, sub.verifiedBy);
+        const extracted = extractCollectorFromNote(
+          sub.adminNote,
+          sub.verifiedBy,
+          sub.utrReference
+        );
         if (extracted && sub.pavtiNumber) {
           map.set(sub.pavtiNumber, extracted);
         }
@@ -168,7 +179,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
 
     for (const pending of cashPendingSubmissions) {
       const rawName =
-        extractCollectorFromNote(pending.adminNote, pending.verifiedBy) ||
+        extractCollectorFromNote(pending.adminNote, pending.verifiedBy, pending.utrReference) ||
         (lang === 'mr' ? 'अवर्गीकृत संकलक' : 'Unassigned Collector');
       const key = resolveCollectorKey(rawName);
       const row = map.get(key);
@@ -334,7 +345,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           </div>
           <h1 className="text-2xl font-extrabold text-[#171c23]">
             {lang === 'mr'
-              ? 'रोख संकलक यादी (Cash Handled List)'
+              ? 'रोख संकलक यादी'
               : 'Cash Handled List'}
           </h1>
           <p className="text-xs sm:text-sm text-[#5a4138]">
@@ -347,17 +358,10 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigate('donate')}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#fff8e1] hover:bg-[#ffecb3] border border-[#feb300] text-[#802a00] text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            {lang === 'mr' ? 'रोख वर्गणी नोंदवा' : 'Submit Cash Donation'}
-          </button>
-          <button
-            type="button"
             onClick={() => onNavigate('blank_pavti')}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-[#a43700] hover:bg-[#8c2d00] text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            {lang === 'mr' ? 'काउंटर रोख पावती' : 'Counter Cash Pavti'}
+            {lang === 'mr' ? 'रोख / वस्तू पावती' : 'Cash / In-Kind Receipt'}
           </button>
         </div>
       </div>
@@ -423,13 +427,13 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           <div>
             <h2 className="text-base font-extrabold text-[#171c23]">
               {lang === 'mr'
-                ? 'नवीन अधिकृत रोख संकलक जोडा (Add / Delete Action)'
+                ? 'नवीन अधिकृत रोख संकलक जोडा किंवा हटवा'
                 : 'Add or Delete Authorized Cash Collector'}
             </h2>
             <p className="text-xs text-[#5a4138]">
               {lang === 'mr'
-                ? 'येथे जोडलेली नावे तात्काळ "वर्गणी द्या -> रोख" पर्यायामध्ये भक्तांना निवडण्यासाठी दिसतील.'
-                : 'Names added here immediately appear in the "Cash handed to" dropdown on the Donate page.'}
+                ? 'येथे जोडलेली नावे तात्काळ "रोख / वस्तू पावती -> सदस्याला रोख रक्कम दिली" पर्यायामध्ये दिसतील.'
+                : 'Names added here immediately appear in the "Cash Handed to Member" field on the Cash / In-Kind Receipt page.'}
             </p>
           </div>
 
@@ -483,7 +487,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                     ? 'जतन होत आहे...'
                     : 'Saving...'
                   : lang === 'mr'
-                  ? 'संकलक जोडा (Add)'
+                  ? 'संकलक जोडा'
                   : 'Add Collector'}
               </span>
             </button>
@@ -506,7 +510,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           <div>
             <h2 className="text-base font-extrabold text-[#171c23]">
               {lang === 'mr'
-                ? 'रोख संकलक निहाय जमा रक्कम (Cash Handled Per Collector)'
+                ? 'रोख संकलक निहाय जमा रक्कम'
                 : 'Cash Handled By Each Collector'}
             </h2>
             <p className="text-xs text-[#5a4138]">
@@ -560,7 +564,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                   {lang === 'mr' ? 'एकूण रोख (₹)' : 'Total Handled (₹)'}
                 </th>
                 <th className="py-3 px-4 text-right">
-                  {lang === 'mr' ? 'कृती (Action)' : 'Action'}
+                  {lang === 'mr' ? 'कृती' : 'Action'}
                 </th>
               </tr>
             </thead>
@@ -629,7 +633,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                             <span className="material-symbols-outlined text-[16px]">
                               delete
                             </span>
-                            <span>{lang === 'mr' ? 'हटवा (Delete)' : 'Delete'}</span>
+                            <span>{lang === 'mr' ? 'हटवा' : 'Delete'}</span>
                           </button>
                         ) : (
                           <span className="text-xs text-[#5a4138]">
@@ -654,7 +658,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           <div>
             <h2 className="text-base font-extrabold text-[#171c23]">
               {lang === 'mr'
-                ? 'प्रमाणित रोख वर्गणी पावत्या (Verified Cash Receipts)'
+                ? 'प्रमाणित रोख वर्गणी पावत्या'
                 : 'Verified Cash Donation Receipts'}
             </h2>
             <p className="text-xs text-[#5a4138]">

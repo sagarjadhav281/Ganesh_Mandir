@@ -149,7 +149,7 @@ export function AdminConsoleView({
   };
 
   const fields: Array<[keyof MandalConfig, string, string]> = [
-    ['cashCollectors', 'Cash collector names', 'Cash collectors (comma-separated names)'],
+    ['cashCollectors', 'रोख संकलकांची नावे (स्वल्पविरामाने वेगळी करा)', 'Cash collectors (comma-separated names)'],
     ['mandalNameMr', 'मंडळाचे मराठी नाव', 'Mandal name in Marathi'],
     ['mandalNameEn', 'मंडळाचे इंग्रजी नाव', 'Mandal name in English'],
     ['regNumber', 'नोंदणी क्रमांक', 'Registration number'],
@@ -339,7 +339,7 @@ export function AdminConsoleView({
           >
             <h2 className="text-base font-bold text-[#55290f]">
               {lang === 'mr'
-                ? 'मंडळाचे अधिकृत तपशील (Official Mandal Settings)'
+                ? 'मंडळाचे अधिकृत तपशील'
                 : 'Official Mandal Settings'}
             </h2>
             <p className="text-xs text-[#5a4138]">

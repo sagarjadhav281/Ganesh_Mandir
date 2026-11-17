@@ -139,11 +139,6 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
-  const [paymentChoice, setPaymentChoice] = useState<'upi_qr' | 'cash' | 'pledge'>('upi_qr');
-  const [cashCollector, setCashCollector] = useState('');
-  const [pledgeDate, setPledgeDate] = useState('');
-  const [pledgeDetails, setPledgeDetails] = useState('');
-  const cashCollectors = useMemo(() => (mandalConfig.cashCollectors || '').split(',').map((name) => name.trim()).filter(Boolean), [mandalConfig.cashCollectors]);
 
   // Mobile UPI helper states
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -404,7 +399,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       return;
     }
 
-    if (paymentChoice === 'upi_qr' && !screenshotFile) {
+    if (!screenshotFile) {
       setErrorMsg(
         lang === 'mr'
           ? 'कृपया तुमच्या UPI पेमेंटचा स्क्रीनशॉट अपलोड करा. खजिनदार पडताळणीसाठी हा पुरावा अनिवार्य आहे.'
@@ -413,10 +408,10 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       return;
     }
 
-    if (paymentChoice === 'upi_qr' && !isLiveUpiConfigured) {
+    if (!isLiveUpiConfigured) {
       setErrorMsg(
         lang === 'mr'
-          ? 'मंडळाचा अधिकृत बँक UPI ID अद्याप कॉन्फिगर केलेला नाही. कृपया खजिनदारांनी Admin सेटिंग्जमध्ये अधिकृत UPI ID जोडावा आणि नंतर पुन्हा प्रयत्न करावा.'
+          ? 'मंडळाचा अधिकृत बँक UPI ID अद्याप कॉन्फिगर केलेला नाही. कृपया खजिनदारांनी प्रशासकीय सेटिंग्जमध्ये अधिकृत UPI ID जोडावा आणि नंतर पुन्हा प्रयत्न करावा.'
           : 'Official Mandal UPI ID is not yet configured in Admin Settings. Please configure it in Admin Console or contact the treasurer.'
       );
       return;
@@ -427,37 +422,34 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
       const pendingRefNo = `REQ-${yearAscii}-${crypto.randomUUID().replace(/-/g, '')}`;
       const submission = {
-          pavtiNumber: pendingRefNo,
-          donorName: donorName.trim(),
-          address: address.trim(),
-          phone: phone.trim(),
-          gotra: gotra.trim(),
-          publicDisplayConsent,
-          donationType: 'monetary' as const,
-          paymentMode: paymentChoice,
-          amount: totalAmount,
-          allocPooja,
-          allocPrasad,
-          allocCultural,
-          allocMandap,
-          allocMiravnuk,
-          miravnukSubType: allocMiravnuk > 0 ? miravnukSubType : '',
-          inKindItemName: '',
-          inKindQuantity: '',
-          inKindEstimatedValue: 0,
-          inKindCategory: 'none' as const,
-          utrReference: paymentChoice === 'cash' ? `Cash handed to: ${cashCollector}` : utrReference.trim(),
-          proofId: '',
-          trackingTokenHash: '',
-          status: paymentChoice === 'pledge' ? 'pledged_pending' as const : 'pending_verification' as const,
-          dueDate: paymentChoice === 'pledge' ? pledgeDate : '',
-          adminNote: paymentChoice === 'pledge' ? pledgeDetails.trim() : paymentChoice === 'cash' ? `Cash handed to ${cashCollector}` : '',
-          verifiedBy: '',
-        };
-      if (paymentChoice === 'cash' && !cashCollector) throw new Error('Select the authorized person who received the cash.');
-      if (paymentChoice === 'pledge' && !pledgeDate) throw new Error('Select the date on which the pledged amount will be paid.');
-      if (paymentChoice === 'upi_qr') await onSubmitUpiDonation(submission, screenshotFile!);
-      else await onSubmitOfflineDonation(submission);
+        pavtiNumber: pendingRefNo,
+        donorName: donorName.trim(),
+        address: address.trim(),
+        phone: phone.trim(),
+        gotra: gotra.trim(),
+        publicDisplayConsent,
+        donationType: 'monetary' as const,
+        paymentMode: 'upi_qr' as const,
+        amount: totalAmount,
+        allocPooja,
+        allocPrasad,
+        allocCultural,
+        allocMandap,
+        allocMiravnuk,
+        miravnukSubType: allocMiravnuk > 0 ? miravnukSubType : '',
+        inKindItemName: '',
+        inKindQuantity: '',
+        inKindEstimatedValue: 0,
+        inKindCategory: 'none' as const,
+        utrReference: utrReference.trim(),
+        proofId: '',
+        trackingTokenHash: '',
+        status: 'pending_verification' as const,
+        dueDate: '',
+        adminNote: '',
+        verifiedBy: '',
+      };
+      await onSubmitUpiDonation(submission, screenshotFile);
       setUtrReference('');
       setScreenshotFile(null);
       setAttemptedSubmit(false);
@@ -563,14 +555,6 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left 7 Columns: Devotee Details + 5-Category Seva Allocation */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white rounded-2xl p-5 border border-[#efe8dc] space-y-3">
-            <h2 className="font-extrabold">Payment option</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {([['upi_qr','Pay online using UPI'],['cash','Cash handed to member'],['pledge','Pledge to pay later']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setPaymentChoice(value)} className={`rounded-xl border p-3 text-xs font-bold ${paymentChoice === value ? 'bg-[#fff1d6] border-[#e65100]' : 'bg-white border-[#e2d9cc]'}`}>{label}</button>)}
-            </div>
-            {paymentChoice === 'cash' && <label className="block text-sm font-bold">Cash handed to<select required value={cashCollector} onChange={(e) => setCashCollector(e.target.value)} className="mt-1 block w-full rounded-xl border p-3"><option value="">Select authorized collector</option>{cashCollectors.map((name) => <option key={name} value={name}>{name}</option>)}</select>{cashCollectors.length === 0 && <span className="block mt-1 text-xs text-red-700">Admin must first configure cash collector names.</span>}</label>}
-            {paymentChoice === 'pledge' && <div className="grid sm:grid-cols-2 gap-3"><label className="text-sm font-bold">Planned payment date<input required type="date" value={pledgeDate} onChange={(e) => setPledgeDate(e.target.value)} className="mt-1 block w-full rounded-xl border p-3" /></label><label className="text-sm font-bold">Pledge details<input maxLength={240} value={pledgeDetails} onChange={(e) => setPledgeDetails(e.target.value)} placeholder="Purpose or note" className="mt-1 block w-full rounded-xl border p-3" /></label></div>}
-          </div>
           {/* Card 1: Devotee Information */}
           <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#efe8dc] shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-[#efe8dc] pb-3">
@@ -578,7 +562,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                 <span className="material-symbols-outlined text-[#a43700]">person</span>
                 <h2 className="text-base font-extrabold text-[#171c23]">
                   {lang === 'mr'
-                    ? '१. देणगीदाराची माहिती (Devotee Details)'
+                    ? '१. देणगीदाराची माहिती'
                     : '1. Devotee Information'}
                 </h2>
               </div>
@@ -702,12 +686,12 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div className="text-xs text-[#5a4138] leading-relaxed">
                     <span className="font-bold text-[#171c23]">
                       {lang === 'mr'
-                        ? 'सार्वजनिक व्यवहार सारांशात माझे नाव दाखवण्यास संमती (Optional Public Display Consent)'
+                        ? 'सार्वजनिक व्यवहार सारांशात माझे नाव दाखवण्यास संमती'
                         : 'I consent to display my name & locality in the Transaction Summary'}
                     </span>
                     <span className="block text-[11px] mt-0.5">
                       {lang === 'mr'
-                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव आणि पत्ता सार्वजनिक यादीत लपवले जाते (Privacy-Safe Masked). केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
+                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव आणि पत्ता सार्वजनिक यादीत लपवले जाते. केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
                         : 'By default, your full name and address are masked in public records to protect your privacy unless you check this box.'}
                     </span>
                   </div>
@@ -764,7 +748,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div>
                     <h4 className="font-bold text-sm text-[#171c23]">
                       {lang === 'mr'
-                        ? '१. पूजा व अभिषेक सेवा (Pooja & Aarti)'
+                        ? '१. पूजा व अभिषेक सेवा'
                         : '1. Pooja & Abhishek Seva'}
                     </h4>
                     <p className="text-xs text-[#5a4138]">
@@ -797,7 +781,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div>
                     <h4 className="font-bold text-sm text-[#171c23]">
                       {lang === 'mr'
-                        ? '२. प्रसाद व मोदक नैवेद्य (Mahaprasad & Annadan)'
+                        ? '२. प्रसाद व मोदक नैवेद्य'
                         : '2. Prasad & Modak Naivedya (Mahaprasad)'}
                     </h4>
                     <p className="text-xs text-[#5a4138]">
@@ -830,7 +814,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div>
                     <h4 className="font-bold text-sm text-[#171c23]">
                       {lang === 'mr'
-                        ? '३. सांस्कृतिक कार्यक्रम व स्पर्धा (Cultural Events)'
+                        ? '३. सांस्कृतिक कार्यक्रम व स्पर्धा'
                         : '3. Cultural Programs & Youth Competitions'}
                     </h4>
                     <p className="text-xs text-[#5a4138]">
@@ -863,7 +847,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <div>
                     <h4 className="font-bold text-sm text-[#171c23]">
                       {lang === 'mr'
-                        ? '४. देखावा व मंडप रोषणाई (Mandap & Illumination)'
+                        ? '४. देखावा व मंडप रोषणाई'
                         : '4. Mandap & Floral Illumination'}
                     </h4>
                     <p className="text-xs text-[#5a4138]">
@@ -897,7 +881,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     <div>
                       <h4 className="font-bold text-sm text-[#171c23]">
                         {lang === 'mr'
-                          ? '५. आगमन व विसर्जन मिरवणूक सोहळा (Miravnuk Procession)'
+                          ? '५. आगमन व विसर्जन मिरवणूक सोहळा'
                           : '5. Aagman & Visarjan Miravnuk Procession'}
                       </h4>
                       <p className="text-xs text-[#5a4138]">
@@ -1054,15 +1038,15 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
 
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#5a4138]">
-                      {lang === 'mr' ? 'देय वर्गणी रक्कम (Amount to Pay):' : 'Exact Amount to Pay:'}
+                      {lang === 'mr' ? 'देय वर्गणी रक्कम:' : 'Exact Amount to Pay:'}
                     </div>
                     <div className="text-2xl font-extrabold text-[#a43700] tabular-nums">
                       {displayAmount}
                     </div>
                     <p className="text-[11px] text-[#5a4138]">
                       {lang === 'mr'
-                        ? 'कोणतेही ऑटोमॅटिक पेमेंट गेटवे (Razorpay) नाही • थेट मंडळाच्या बँक खात्यात जमा'
-                        : 'No Razorpay or middleman gateway • Direct credit to Mandal bank account'}
+                        ? 'कोणतेही स्वयंचलित पेमेंट गेटवे नाही • थेट मंडळाच्या बँक खात्यात जमा'
+                        : 'No middleman gateway • Direct credit to Mandal bank account'}
                     </p>
                   </div>
 
@@ -1126,7 +1110,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   </span>
                   <span>
                     {lang === 'mr'
-                      ? 'एकाच फोनवरून पेमेंटसाठी QR फोटो सेव्ह करा (Scan from Gallery)'
+                      ? 'एकाच फोनवरून पेमेंटसाठी QR फोटो गॅलरीत सेव्ह करा'
                       : 'Save QR Image to Gallery (For Single-Phone Scan)'}
                   </span>
                 </button>
@@ -1326,8 +1310,8 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   <span className="material-symbols-outlined text-[16px]">manage_search</span>
                   <span>
                     {lang === 'mr'
-                      ? 'आधीच वर्गणी पाठवली आहे? पावती स्थिती तपासा'
-                      : 'Already submitted? Track your Pavti verification status'}
+                      ? 'आधीच वर्गणी पाठवली आहे? पावती शोधा'
+                      : 'Already submitted? Search Receipt'}
                   </span>
                 </button>
               </div>
@@ -1546,8 +1530,8 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
     } catch {
       setTrackError(
         lang === 'mr'
-          ? 'पावती स्थिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
-          : 'Could not check status right now. Please try again.'
+          ? 'पावती शोधताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
+          : 'Could not search receipt right now. Please try again.'
       );
     } finally {
       setIsChecking(false);
@@ -1625,14 +1609,14 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               <span className="material-symbols-outlined text-[17px]">enhanced_encryption</span>
               <span>
                 {lang === 'mr'
-                  ? 'खाजगी पावती स्थिती ट्रॅकर (Private Donor Payment Status Tracker)'
-                  : 'Private Donor Payment Status Tracker'}
+                  ? 'पावती शोधा'
+                  : 'Search Receipt'}
               </span>
             </div>
             <h3 className="text-base font-extrabold text-[#171c23]">
               {lang === 'mr'
-                ? 'पेमेंट संदर्भ/विनंती क्रमांक किंवा मोबाईल क्रमांक टाकून पावती तपासा'
-                : 'Check receipt status using your payment reference/request number or mobile number.'}
+                ? 'पेमेंट संदर्भ/विनंती क्रमांक किंवा मोबाईल क्रमांक टाकून पावती शोधा'
+                : 'Search receipt using your payment reference/request number or mobile number.'}
             </h3>
             <p className="text-xs text-[#5a4138]">
               {lang === 'mr'
@@ -1685,10 +1669,10 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                 {isChecking
                   ? lang === 'mr'
                     ? 'शोधत आहे...'
-                    : 'Checking...'
+                    : 'Searching...'
                   : lang === 'mr'
-                  ? 'पावती तपासा'
-                  : 'Check Status'}
+                  ? 'पावती शोधा'
+                  : 'Search Receipt'}
               </span>
             </button>
           </div>
@@ -1756,8 +1740,8 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
             </h2>
             <p className="text-xs text-[#5a4138] max-w-md mx-auto">
               {lang === 'mr'
-                ? 'नवीन वर्गणी देण्यासाठी व UPI स्क्रीनशॉट अपलोड करण्यासाठी "वर्गणी व सेवा" पृष्ठावर जा.'
-                : 'To contribute Vargani and upload a UPI screenshot without creating an account, open the Donate Vargani page.'}
+                ? 'नवीन वर्गणी देण्यासाठी व UPI स्क्रीनशॉट अपलोड करण्यासाठी "वर्गणी द्या (UPI)" पृष्ठावर जा.'
+                : 'To contribute Vargani and upload a UPI screenshot without creating an account, open the Donate (UPI) page.'}
             </p>
           </div>
 
@@ -1818,18 +1802,18 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                 <span className="text-xs font-extrabold uppercase tracking-wider">
                   {isVerified
                     ? lang === 'mr'
-                      ? 'पडताळणी पूर्ण • अधिकृत सशुल्क पावती तयार (Verified Paid Pavti Issued)'
+                      ? 'पडताळणी पूर्ण • अधिकृत सशुल्क पावती तयार'
                       : 'Verified by Admin • Official Paid Pavti Issued'
                     : isRejected
                     ? lang === 'mr'
-                      ? 'पडताळणी नाकारली • कृपया खजिनदार कारण तपासा (Payment Rejected)'
+                      ? 'पडताळणी नाकारली • कृपया खजिनदार कारण तपासा'
                       : 'Verification Rejected • Please Check Treasurer Reason'
                     : isClarificationRequested
                     ? lang === 'mr'
-                      ? 'खजिनदारांनी स्पष्टीकरण मागवले आहे • Clarification Requested by Admin'
+                      ? 'खजिनदारांनी स्पष्टीकरण मागवले आहे'
                       : 'Clarification Requested by Admin • Please Review Treasurer Note'
                     : lang === 'mr'
-                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित'
                     : 'Payment Submitted - Awaiting Admin Verification'}
                 </span>
                 <h2 className="text-xl font-bold">
@@ -1846,13 +1830,13 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                       ? 'खजिनदारांना तुमच्या पेमेंट पुराव्याबाबत अतिरिक्त स्पष्टीकरण हवे आहे'
                       : 'The Treasurer has requested clarification regarding your payment proof'
                     : lang === 'mr'
-                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                    ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित'
                     : 'Payment Submitted - Awaiting Admin Verification'}
                 </h2>
                 <p className="text-xs leading-relaxed opacity-90">
                   {isVerified
                     ? lang === 'mr'
-                      ? 'तुम्ही आता तुमची अधिकृत डिजिटल पावती (PDF) डाउनलोड करू शकता.'
+                      ? 'तुम्ही आता तुमची अधिकृत डिजिटल पावती डाउनलोड करू शकता.'
                       : 'You can now view and download your official verified Digital Pavti PDF.'
                     : isRejected || isClarificationRequested
                     ? effectiveAdminNote ||
@@ -1860,7 +1844,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                         ? 'कृपया खजिनदार कार्यालयाशी संपर्क साधा किंवा स्पष्ट स्क्रीनशॉटसह पुन्हा नोंदवा.'
                         : 'Please check the recorded reason below or submit a clear screenshot.')
                     : lang === 'mr'
-                    ? 'महत्त्वाची सूचना: मंडळाचे खजिनदार बँक/UPI खात्यात प्रत्यक्षात रक्कम जमा झाल्याची स्वतंत्र पडताळणी करतील. त्यानंतरच ही पावती "प्रमाणित (Paid)" होईल आणि व्यवहार सारांशात समाविष्ट केली जाईल.'
+                    ? 'महत्त्वाची सूचना: मंडळाचे खजिनदार बँक/UPI खात्यात प्रत्यक्षात रक्कम जमा झाल्याची स्वतंत्र पडताळणी करतील. त्यानंतरच ही पावती प्रमाणित होईल आणि व्यवहार सारांशात समाविष्ट केली जाईल.'
                     : 'Important: Your submission remains pending until an authorized Mandal administrator independently verifies the actual credit in the Mandal bank/UPI statement. Only then is a Paid Pavti generated and added to verified totals.'}
                 </p>
               </div>
@@ -1871,7 +1855,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
           <div className="bg-white rounded-2xl border border-[#efe8dc] shadow-md overflow-hidden">
             <div className="bg-gradient-to-r from-[#a43700] to-[#cd4700] p-5 text-white text-center space-y-1">
               <div className="text-xs font-semibold text-[#ffdeac]">
-                {lang === 'mr' ? 'खाजगी देणगी पावती नोंद तपशील' : 'Private Vargani Submission Summary'}
+                {lang === 'mr' ? 'देणगी पावती नोंद तपशील' : 'Vargani Submission Summary'}
               </div>
               <h3 className="text-xl font-bold">
                 {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
@@ -1880,7 +1864,9 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                 {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} •{' '}
                 {mandalConfig.regNumber}
               </p>
-              <div className="pt-1 text-xs font-bold text-[#ffdeac]">॥ गणपती बाप्पा मोरया ॥</div>
+              <div className="pt-1 text-xs font-bold text-[#ffdeac]">
+                {lang === 'mr' ? '॥ गणपती बाप्पा मोरया ॥' : '|| Ganpati Bappa Morya ||'}
+              </div>
             </div>
 
             <div className="p-5 space-y-4">
@@ -1895,7 +1881,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] text-[#5a4138]">
-                    {lang === 'mr' ? 'पडताळणी स्थिती (Status)' : 'Verification Status'}
+                    {lang === 'mr' ? 'पडताळणी स्थिती' : 'Verification Status'}
                   </div>
                   <div
                     className={`text-xs font-bold ${
@@ -1910,18 +1896,18 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                   >
                     {isVerified
                       ? lang === 'mr'
-                        ? '✓ खजिनदार प्रमाणित (Verified Paid)'
+                        ? '✓ खजिनदार प्रमाणित'
                         : '✓ Verified Paid Pavti'
                       : isRejected
                       ? lang === 'mr'
-                        ? '✕ नाकारले (Rejected)'
+                        ? '✕ नाकारले'
                         : '✕ Rejected'
                       : isClarificationRequested
                       ? lang === 'mr'
-                        ? '⚠️ स्पष्टीकरण आवश्यक (Clarification Requested)'
+                        ? '⚠️ स्पष्टीकरण आवश्यक'
                         : '⚠️ Clarification Requested'
                       : lang === 'mr'
-                      ? '⏳ पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+                      ? '⏳ पडताळणी प्रलंबित'
                       : '⏳ Payment Submitted - Awaiting Admin Verification'}
                   </div>
                 </div>

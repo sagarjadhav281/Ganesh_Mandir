@@ -175,7 +175,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-[#171c23]">
                 {lang === 'mr'
-                  ? 'प्रमाणित डिजिटल पावत्या (Verified Pavtis)'
+                  ? 'प्रमाणित डिजिटल पावत्या'
                   : 'Verified Digital Pavtis'}
               </h3>
               <span className="text-xs font-bold text-emerald-700">
@@ -200,7 +200,9 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   >
                     <div className="flex items-center justify-between text-[11px] font-mono text-[#5a4138]">
                       <span>#{item.pavtiNumber}</span>
-                      <span className="text-emerald-700 font-bold">✓ VERIFIED</span>
+                      <span className="text-emerald-700 font-bold">
+                        {lang === 'mr' ? '✓ प्रमाणित' : '✓ VERIFIED'}
+                      </span>
                     </div>
                     <div className="font-bold text-xs text-[#171c23] truncate mt-0.5">
                       {item.donorName}
@@ -216,10 +218,16 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                         {item.paymentMode === 'upi_qr'
                           ? 'UPI QR'
                           : item.paymentMode === 'cash'
-                          ? 'रोख (Cash)'
+                          ? lang === 'mr'
+                            ? 'रोख'
+                            : 'Cash'
                           : item.paymentMode === 'cheque'
-                          ? 'धनादेश (Cheque)'
-                          : 'वस्तू दान (In-Kind)'}
+                          ? lang === 'mr'
+                            ? 'धनादेश'
+                            : 'Cheque'
+                          : lang === 'mr'
+                          ? 'वस्तू दान'
+                          : 'In-Kind'}
                       </span>
                       <span className="text-xs font-extrabold text-[#a43700] tabular-nums">
                         {item.donationType === 'in_kind'
@@ -258,7 +266,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               <span className="material-symbols-outlined text-[18px]">print</span>
               <span>
                 {lang === 'mr'
-                  ? 'पावती थेट प्रिंट करा (Print A4 Receipt)'
+                  ? 'पावती थेट प्रिंट करा'
                   : 'Print Official Pavti'}
               </span>
             </button>
@@ -271,7 +279,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               <span className="material-symbols-outlined text-[18px]">share</span>
               <span>
                 {lang === 'mr'
-                  ? 'व्हॉट्सॲप मजकूर कॉपी करा (Copy for WhatsApp)'
+                  ? 'व्हॉट्सॲप मजकूर कॉपी करा'
                   : 'Copy Verified Summary for WhatsApp'}
               </span>
             </button>
@@ -287,7 +295,9 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             {/* Ceremonial Saffron Header */}
             <div className="bg-gradient-to-b from-[#a43700] to-[#c94600] text-white p-6 md:p-8 text-center space-y-2 border-b-4 border-[#feb300]">
               <div className="text-xs font-bold text-[#ffdeac] tracking-widest">
-                || श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव {mandalConfig.festivalYear}
+                {lang === 'mr'
+                  ? `|| श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
+                  : `|| Shri Ganeshaya Namah || • Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
               </div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center justify-center gap-2.5">
                 <img
@@ -300,8 +310,8 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                 </span>
               </h1>
               <p className="text-xs text-[#ffdbcf]">
-                {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} • नोंदणी
-                क्र.: {mandalConfig.regNumber}
+                {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} •{' '}
+                {lang === 'mr' ? 'नोंदणी क्र.:' : 'Reg. No.:'} {mandalConfig.regNumber}
               </p>
 
               <div className="pt-2 flex items-center justify-center gap-3 text-xs font-extrabold text-[#ffdeac]">
@@ -324,7 +334,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#e4d8c5]">
                 <div>
                   <span className="text-xs text-[#5a4138] block">
-                    {lang === 'mr' ? 'अद्वितीय पावती क्रमांक (Unique Receipt No.)' : 'Unique Receipt No.'}
+                    {lang === 'mr' ? 'अद्वितीय पावती क्रमांक' : 'Unique Receipt No.'}
                   </span>
                   <span className="font-mono text-base font-extrabold text-[#a43700]">
                     #{activePavti.pavtiNumber}
@@ -342,14 +352,14 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                         : '✓ UPI QR (Bank Statement Verified)'
                       : activePavti.paymentMode === 'cash'
                       ? lang === 'mr'
-                        ? '✓ रोख जमा (Counter Cash Verified)'
+                        ? '✓ रोख जमा (काउंटर प्रमाणित)'
                         : '✓ Counter Cash Verified'
                       : activePavti.paymentMode === 'cheque'
                       ? lang === 'mr'
-                        ? '✓ धनादेश (Cheque Verified)'
+                        ? '✓ धनादेश प्रमाणित'
                         : '✓ Cheque Verified'
                       : lang === 'mr'
-                      ? '✓ वस्तू / जिन्नस सेवा (In-Kind Verified)'
+                      ? '✓ वस्तू / जिन्नस सेवा प्रमाणित'
                       : '✓ In-Kind Seva Verified'}
                   </span>
                 </div>
@@ -360,7 +370,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                 <div className="space-y-1">
                   <span className="text-xs font-bold text-[#5a4138]">
                     {lang === 'mr'
-                      ? 'देणगीदाराचे नाव (Donor Name)'
+                      ? 'देणगीदाराचे नाव'
                       : 'Received with Gratitude From'}
                   </span>
                   <div className="text-lg font-extrabold text-[#171c23]">
@@ -403,31 +413,31 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   <div className="bg-white rounded-2xl border border-[#e4d8c5] divide-y divide-[#efe8dc]">
                     {[
                       {
-                        labelMr: '१. श्रींची पूजा व आरती (Pooja & Aarti)',
+                        labelMr: '१. श्रींची पूजा व आरती',
                         labelEn: '1. Pooja & Daily Aarti',
                         val: activePavti.allocPooja,
                       },
                       {
-                        labelMr: '२. महाप्रसाद व अन्नदान (Mahaprasad & Annadan)',
+                        labelMr: '२. महाप्रसाद व अन्नदान',
                         labelEn: '2. Mahaprasad & Annadan',
                         val: activePavti.allocPrasad,
                       },
                       {
-                        labelMr: '३. सांस्कृतिक व सामाजिक स्पर्धा (Cultural Events)',
+                        labelMr: '३. सांस्कृतिक व सामाजिक स्पर्धा',
                         labelEn: '3. Cultural & Social Events',
                         val: activePavti.allocCultural,
                       },
                       {
-                        labelMr: '४. मंडप व विद्युत रोषणाई (Mandap & Lighting)',
+                        labelMr: '४. मंडप व विद्युत रोषणाई',
                         labelEn: '4. Mandap & Decorative Lighting',
                         val: activePavti.allocMandap,
                       },
                       {
-                        labelMr: `५. मिरवणूक सोहळा (Miravnuk${
+                        labelMr: `५. मिरवणूक सोहळा${
                           activePavti.miravnukSubType
-                            ? ` — ${activePavti.miravnukSubType}`
+                            ? ` (${activePavti.miravnukSubType})`
                             : ''
-                        })`,
+                        }`,
                         labelEn: `5. Miravnuk Procession${
                           activePavti.miravnukSubType
                             ? ` (${activePavti.miravnukSubType})`
@@ -467,7 +477,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                 <div className="p-4 rounded-2xl bg-purple-50 border border-purple-200 space-y-1">
                   <div className="text-xs font-bold text-purple-900">
                     {lang === 'mr'
-                      ? '🎁 वस्तू / जिन्नस स्वरूप देणगी (In-Kind Material Contribution — रोख शिल्लकमध्ये समाविष्ट नाही)'
+                      ? '🎁 वस्तू / जिन्नस स्वरूप देणगी (रोख शिल्लकमध्ये समाविष्ट नाही)'
                       : '🎁 In-Kind Material Contribution (Strictly Excluded from Cash Balance)'}
                   </div>
                   <div className="text-base font-extrabold text-[#171c23]">
@@ -493,7 +503,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                         : 'Total In-Kind Contribution'
                       : lang === 'mr'
                       ? 'एकूण प्रमाणित वर्गणी रक्कम'
-                      : 'Total Verified Vargani Received'}
+                      : 'Total Verified Donation Received'}
                   </div>
                   <div className="text-3xl font-extrabold text-[#a43700] tabular-nums">
                     {isInKindOnly
@@ -530,7 +540,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
 
                   <div className="text-right space-y-1">
                     <div className="inline-block px-2.5 py-0.5 rounded border border-emerald-600 text-[10px] font-extrabold text-emerald-800 uppercase">
-                      DIGITAL SEAL VERIFIED
+                      {lang === 'mr' ? 'डिजिटल स्वाक्षरी प्रमाणित' : 'DIGITAL SEAL VERIFIED'}
                     </div>
                     <div className="text-xs font-bold text-[#171c23]">
                       {activePavti.verifiedBy}
@@ -563,6 +573,9 @@ interface BlankAndCounterProps {
   onAdminRecordCounterDonation: (
     data: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
+  onSubmitOfflineDonation?: (
+    submission: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
+  ) => Promise<DonationSubmission>;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
 }
@@ -570,8 +583,8 @@ interface BlankAndCounterProps {
 /**
  * Recreates `blank_pavti` Stitch screen (`blank_pavti/code.html`):
  * 1. Printable Blank Pavti Form + Real Downloadable PDF Blank Pavti (`downloadBlankPavtiPdf`)
- * 2. Admin-Only Counter Recording Form for Cash, Cheque, and In-Kind (Vastu/Grains/Silver) Donations
- *    with guaranteed unique receipt numbers and strict separation of In-Kind vs Cash.
+ * 2. Cash / In-Kind Receipt Form with "Cash Handed to Member" (`सदस्याला रोख रक्कम दिली`)
+ *    and "Pay Later" (`नंतर पैसे द्या`) checkbox.
  */
 export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   lang,
@@ -580,6 +593,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   submissions,
   isAdmin,
   onAdminRecordCounterDonation,
+  onSubmitOfflineDonation,
   onNavigate,
   showToast,
 }) => {
@@ -595,6 +609,9 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
     'monetary'
   );
   const [paymentMode, setPaymentMode] = useState<'cash' | 'cheque' | 'in_kind'>('cash');
+  const [cashHandedToMember, setCashHandedToMember] = useState('');
+  const [payLater, setPayLater] = useState(false);
+  const [dueDate, setDueDate] = useState('');
   const [amount, setAmount] = useState<number>(1001);
   const [allocPooja, setAllocPooja] = useState<number>(251);
   const [allocPrasad, setAllocPrasad] = useState<number>(350);
@@ -609,6 +626,15 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   >('grains');
   const [chequeRef, setChequeRef] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  const cashCollectors = useMemo(
+    () =>
+      mandalConfig.cashCollectors
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean),
+    [mandalConfig.cashCollectors]
+  );
 
   const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
   const nextUniquePavtiNumber = useMemo(
@@ -638,15 +664,6 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 
   const handleSaveCounterEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) {
-      showToast(
-        lang === 'mr'
-          ? 'रोख किंवा वस्तू पावती नोंदवण्यासाठी कृपया खजिनदार लॉगिन करा.'
-          : 'Please sign in as an Administrator to record counter Cash/In-Kind donations.'
-      );
-      onNavigate('admin');
-      return;
-    }
 
     if (donorName.trim().length < 2 || address.trim().length < 2) {
       showToast(
@@ -662,6 +679,22 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         lang === 'mr'
           ? 'कृपया समर्पित केलेल्या वस्तूचे / धान्याचे नाव व परिमाण लिहा.'
           : 'Please specify the in-kind item name and quantity.'
+      );
+      return;
+    }
+
+    if (
+      donationType !== 'in_kind' &&
+      !payLater &&
+      paymentMode === 'cash' &&
+      cashCollectors.length > 0 &&
+      !cashHandedToMember.trim() &&
+      !isAdmin
+    ) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया सदस्याला रोख रक्कम दिली हा पर्याय निवडा.'
+          : 'Please select a member in Cash Handed to Member.'
       );
       return;
     }
@@ -686,6 +719,123 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           : customAllocSum > 0
           ? allocPooja
           : finalMonetaryAmount;
+
+      const selectedMember = cashHandedToMember.trim();
+
+      if (payLater && onSubmitOfflineDonation) {
+        const refNumber = `REQ-${yearAscii}-${String(Date.now()).slice(-6)}`;
+        await onSubmitOfflineDonation({
+          pavtiNumber: refNumber,
+          donorName: donorName.trim(),
+          address: address.trim(),
+          phone: phone.trim() || 'N/A-PLEDGE',
+          gotra: gotra.trim(),
+          publicDisplayConsent,
+          donationType,
+          paymentMode: 'pledge',
+          amount: finalMonetaryAmount,
+          allocPooja: effectiveAllocPooja,
+          allocPrasad: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocPrasad,
+          allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
+          allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
+          allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
+          miravnukSubType: '',
+          inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
+          inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
+          inKindEstimatedValue:
+            donationType === 'monetary'
+              ? 0
+              : Math.max(0, Math.round(inKindEstimatedValue)),
+          inKindCategory: donationType === 'monetary' ? 'none' : inKindCategory,
+          utrReference: selectedMember ? `Pay Later - ${selectedMember}` : 'PAY-LATER',
+          proofId: '',
+          trackingTokenHash: '',
+          status: 'pledged_pending',
+          dueDate: dueDate || '',
+          adminNote: selectedMember
+            ? `Pay Later — Cash Handed to Member: ${selectedMember}`
+            : 'Pay Later',
+          verifiedBy: '',
+        });
+
+        setDonorName('');
+        setAddress('');
+        setPhone('');
+        setGotra('');
+        setCashHandedToMember('');
+        setPayLater(false);
+        setDueDate('');
+        setInKindItemName('');
+        setInKindQuantity('');
+        onNavigate('submitted');
+        return;
+      }
+
+      if (!isAdmin) {
+        if (onSubmitOfflineDonation) {
+          const refNumber = `REQ-${yearAscii}-${String(Date.now()).slice(-6)}`;
+          await onSubmitOfflineDonation({
+            pavtiNumber: refNumber,
+            donorName: donorName.trim(),
+            address: address.trim(),
+            phone: phone.trim() || 'N/A-COUNTER',
+            gotra: gotra.trim(),
+            publicDisplayConsent,
+            donationType,
+            paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
+            amount: finalMonetaryAmount,
+            allocPooja: effectiveAllocPooja,
+            allocPrasad: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocPrasad,
+            allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
+            allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
+            allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
+            miravnukSubType: '',
+            inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
+            inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
+            inKindEstimatedValue:
+              donationType === 'monetary'
+                ? 0
+                : Math.max(0, Math.round(inKindEstimatedValue)),
+            inKindCategory: donationType === 'monetary' ? 'none' : inKindCategory,
+            utrReference:
+              paymentMode === 'cheque'
+                ? chequeRef.trim() || 'CHEQUE-COUNTER'
+                : selectedMember
+                ? `Cash handed to ${selectedMember}`
+                : 'CASH-HANDED',
+            proofId: '',
+            trackingTokenHash: '',
+            status: 'pending_verification',
+            dueDate: '',
+            adminNote: selectedMember
+              ? `Cash handed to ${selectedMember}`
+              : donationType === 'in_kind'
+              ? 'In-Kind donation submitted'
+              : 'Cash donation submitted',
+            verifiedBy: selectedMember,
+          });
+
+          setDonorName('');
+          setAddress('');
+          setPhone('');
+          setGotra('');
+          setCashHandedToMember('');
+          setPayLater(false);
+          setDueDate('');
+          setInKindItemName('');
+          setInKindQuantity('');
+          onNavigate('submitted');
+          return;
+        }
+
+        showToast(
+          lang === 'mr'
+            ? 'रोख किंवा वस्तू पावती नोंदवण्यासाठी कृपया खजिनदार लॉगिन करा.'
+            : 'Please sign in as an Administrator to record counter Cash/In-Kind donations.'
+        );
+        onNavigate('admin');
+        return;
+      }
 
       await onAdminRecordCounterDonation({
         pavtiNumber: uniquePavtiNo,
@@ -713,6 +863,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         utrReference:
           paymentMode === 'cheque'
             ? chequeRef.trim() || 'CHEQUE-COUNTER'
+            : selectedMember
+            ? `Cash handed to ${selectedMember}`
             : 'COUNTER-VERIFIED',
         proofId: '',
         trackingTokenHash: '',
@@ -720,15 +872,24 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         dueDate: '',
         adminNote:
           donationType === 'in_kind'
-            ? 'प्रत्यक्ष मंडळ काउंटरवर वस्तू/जिन्नस स्वीकारली (रोख शिल्लकमध्ये समाविष्ट नाही)'
-            : 'प्रत्यक्ष मंडळ काउंटरवर रोख स्वीकारले व पावती जारी केली',
-        verifiedBy: mandalConfig.treasurerName,
+            ? lang === 'mr'
+              ? 'प्रत्यक्ष मंडळ काउंटरवर वस्तू/जिन्नस स्वीकारली (रोख शिल्लकमध्ये समाविष्ट नाही)'
+              : 'In-kind item received at Mandal counter (excluded from cash balance)'
+            : selectedMember
+            ? `Cash handed to ${selectedMember}`
+            : lang === 'mr'
+            ? 'प्रत्यक्ष मंडळ काउंटरवर रोख स्वीकारले व पावती जारी केली'
+            : 'Cash received at Mandal counter and official receipt issued',
+        verifiedBy: selectedMember || mandalConfig.treasurerName,
       });
 
       setDonorName('');
       setAddress('');
       setPhone('');
       setGotra('');
+      setCashHandedToMember('');
+      setPayLater(false);
+      setDueDate('');
       setInKindItemName('');
       setInKindQuantity('');
       showToast(
@@ -757,8 +918,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         <div>
           <h2 className="text-lg font-extrabold text-[#171c23]">
             {lang === 'mr'
-              ? 'प्रत्यक्ष काउंटर पावती (रोख / वस्तू) व ऑफलाईन कोरी पावती'
-              : 'Counter Cash / In-Kind Entry & Printable Blank Pavti'}
+              ? 'रोख / वस्तू पावती व ऑफलाईन कोरी पावती'
+              : 'Cash / In-Kind Receipt & Printable Blank Pavti'}
           </h2>
           <p className="text-xs text-[#5a4138]">
             {lang === 'mr'
@@ -778,8 +939,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             }`}
           >
             {lang === 'mr'
-              ? '१. रोख / वस्तू नोंदणी (Admin)'
-              : '1. Counter Cash / In-Kind Entry'}
+              ? '१. रोख / वस्तू पावती नोंदणी'
+              : '1. Cash / In-Kind Receipt Entry'}
           </button>
           <button
             type="button"
@@ -790,7 +951,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 : 'text-[#5a4138] hover:text-[#171c23]'
             }`}
           >
-            {lang === 'mr' ? '२. कोरी पावती (Blank Pavti)' : '2. Printable Blank Pavti'}
+            {lang === 'mr' ? '२. कोरी पावती' : '2. Printable Blank Pavti'}
           </button>
         </div>
       </div>
@@ -805,14 +966,14 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 </span>
                 <span>
                   {lang === 'mr'
-                    ? 'केवळ अधिकृत खजिनदारांसाठी प्रत्यक्ष काउंटर नोंदणी'
-                    : 'Authorized Treasurer Counter Recording Only'}
+                    ? 'प्रत्यक्ष रोख व वस्तू देणगी पावती नोंदणी'
+                    : 'Direct Cash & In-Kind Donation Receipt Entry'}
                 </span>
               </div>
               <h3 className="text-xl font-extrabold text-[#171c23] mt-0.5">
                 {lang === 'mr'
-                  ? 'रोख (Cash), धनादेश (Cheque) किंवा वस्तू / धान्य (In-Kind) पावती'
-                  : 'Record Direct Cash or In-Kind Material Donation'}
+                  ? 'रोख, धनादेश किंवा वस्तू / धान्य पावती'
+                  : 'Record Cash, Cheque, or In-Kind Material Donation'}
               </h3>
             </div>
 
@@ -849,15 +1010,15 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               {[
                 {
                   id: 'monetary',
-                  titleMr: 'प्रत्यक्ष रोख / धनादेश (Monetary)',
-                  titleEn: 'Cash Only',
+                  titleMr: 'प्रत्यक्ष रोख / धनादेश',
+                  titleEn: 'Cash / Cheque Only',
                   subMr: 'रोख संकलन व उपलब्ध शिल्लक वाढते',
                   subEn: 'Adds to Cash Collected & Balance',
                   icon: 'payments',
                 },
                 {
                   id: 'in_kind',
-                  titleMr: 'केवळ वस्तू / धान्य दान (In-Kind)',
+                  titleMr: 'केवळ वस्तू / धान्य दान',
                   titleEn: 'In-Kind Material Only',
                   subMr: 'तांदूळ, तूप, फुले (रोख शिल्लक वाढत नाही)',
                   subEn: 'Grains, Ghee, Flowers (₹0 Cash Impact)',
@@ -865,7 +1026,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 },
                 {
                   id: 'combined',
-                  titleMr: 'रोख + वस्तू संयुक्त (Combined)',
+                  titleMr: 'रोख + वस्तू संयुक्त',
                   titleEn: 'Combined Cash + In-Kind',
                   subMr: 'रोख रक्कम + स्वतंत्र वस्तू दान',
                   subEn: 'Cash amount + separate In-Kind item',
@@ -907,7 +1068,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                  {lang === 'mr' ? 'देणगीदाराचे नाव (Donor Name) *' : 'Donor Name *'}
+                  {lang === 'mr' ? 'देणगीदाराचे नाव *' : 'Donor Name *'}
                 </label>
                 <input
                   type="text"
@@ -925,7 +1086,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                  {lang === 'mr' ? 'पत्ता / सोसायटी (Address) *' : 'Address *'}
+                  {lang === 'mr' ? 'पत्ता / सोसायटी *' : 'Address *'}
                 </label>
                 <input
                   type="text"
@@ -943,7 +1104,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                  {lang === 'mr' ? 'मोबाईल क्रमांक (Mobile)' : 'Mobile Number'}
+                  {lang === 'mr' ? 'मोबाईल क्रमांक' : 'Mobile Number'}
                 </label>
                 <input
                   type="tel"
@@ -977,6 +1138,78 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               </div>
             </div>
 
+            {/* Cash Handed to Member & Pay Later Section */}
+            <div className="p-4 rounded-2xl bg-[#fff8e1]/70 border border-[#efc982] space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                <div>
+                  <label
+                    htmlFor="cash-handed-to-member"
+                    className="block text-xs font-bold text-[#5a4138] mb-1"
+                  >
+                    {lang === 'mr' ? 'सदस्याला रोख रक्कम दिली' : 'Cash Handed to Member'}
+                  </label>
+                  {cashCollectors.length > 0 ? (
+                    <select
+                      id="cash-handed-to-member"
+                      value={cashHandedToMember}
+                      onChange={(e) => setCashHandedToMember(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
+                    >
+                      <option value="">
+                        {lang === 'mr' ? 'सदस्य निवडा' : 'Select Member'}
+                      </option>
+                      {cashCollectors.map((collector) => (
+                        <option key={collector} value={collector}>
+                          {collector}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="cash-handed-to-member"
+                      type="text"
+                      value={cashHandedToMember}
+                      onChange={(e) => setCashHandedToMember(e.target.value)}
+                      placeholder={
+                        lang === 'mr'
+                          ? 'उदा. सागर जाधव'
+                          : 'e.g., Sagar Jadhav'
+                      }
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                    />
+                  )}
+                </div>
+
+                <div className="space-y-3 pt-1 sm:pt-5">
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-white border border-[#e2d9cc] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={payLater}
+                      onChange={(e) => setPayLater(e.target.checked)}
+                      className="w-4 h-4 accent-[#e65100] rounded cursor-pointer"
+                    />
+                    <span className="text-sm font-extrabold text-[#171c23]">
+                      {lang === 'mr' ? 'नंतर पैसे द्या' : 'Pay Later'}
+                    </span>
+                  </label>
+
+                  {payLater && (
+                    <div>
+                      <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                        {lang === 'mr' ? 'नियोजित पेमेंट तारीख' : 'Planned Payment Date'}
+                      </label>
+                      <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Monetary Section */}
             {donationType !== 'in_kind' && (
               <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-4">
@@ -1006,7 +1239,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                       className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
                     >
                       <option value="cash">
-                        {lang === 'mr' ? 'रोख (Counter Cash)' : 'Counter Cash'}
+                        {lang === 'mr' ? 'रोख' : 'Counter Cash'}
                       </option>
                     </select>
                   </div>
@@ -1020,7 +1253,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                         type="text"
                         value={chequeRef}
                         onChange={(e) => setChequeRef(e.target.value)}
-                        placeholder={lang === 'mr' ? 'उदा. SBI Chq #441209' : 'e.g., SBI Chq #441209'}
+                        placeholder={lang === 'mr' ? 'उदा. SBI धनादेश #441209' : 'e.g., SBI Chq #441209'}
                         className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
                       />
                     </div>
@@ -1031,7 +1264,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 <div className="pt-2 border-t border-[#e4d8c5]">
                   <div className="text-xs font-bold text-[#802a00] mb-2">
                     {lang === 'mr'
-                      ? 'पावतीवरील ५ सेवा निधी वर्गीकरण (5-Category Seva Split):'
+                      ? 'पावतीवरील ५ सेवा निधी वर्गीकरण:'
                       : '5-Category Seva Allocation for Counter Pavti:'}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -1108,7 +1341,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-purple-950 mb-1">
                     {lang === 'mr'
-                      ? 'वस्तू / धान्याचे नाव (In-Kind Item Name) *'
+                      ? 'वस्तू / धान्याचे नाव *'
                       : 'In-Kind Item Description *'}
                   </label>
                   <input
@@ -1127,7 +1360,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-purple-950 mb-1">
                     {lang === 'mr'
-                      ? 'परिमाण / वजन / संख्या (Quantity) *'
+                      ? 'परिमाण / वजन / संख्या *'
                       : 'Quantity / Weight *'}
                   </label>
                   <input
@@ -1145,7 +1378,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-purple-950 mb-1">
-                    {lang === 'mr' ? 'वस्तू श्रेणी (Category)' : 'Item Category'}
+                    {lang === 'mr' ? 'वस्तू श्रेणी' : 'Item Category'}
                   </label>
                   <select
                     value={inKindCategory}
@@ -1162,21 +1395,21 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   >
                     <option value="grains">
                       {lang === 'mr'
-                        ? 'अन्नधान्य व किराणा (Grains & Grocery)'
+                        ? 'अन्नधान्य व किराणा'
                         : 'Grains & Grocery'}
                     </option>
                     <option value="flowers">
                       {lang === 'mr'
-                        ? 'पुष्पहार व फुले (Flowers & Decor)'
+                        ? 'पुष्पहार व फुले'
                         : 'Flowers & Floral Decor'}
                     </option>
                     <option value="pooja_silver">
                       {lang === 'mr'
-                        ? 'पूजा साहित्य / चांदी अलंकार (Pooja & Silver)'
+                        ? 'पूजा साहित्य / चांदी अलंकार'
                         : 'Pooja Items & Silver Ornaments'}
                     </option>
                     <option value="other">
-                      {lang === 'mr' ? 'इतर वस्तू सेवा (Other Items)' : 'Other Material Seva'}
+                      {lang === 'mr' ? 'इतर वस्तू सेवा' : 'Other Material Seva'}
                     </option>
                   </select>
                 </div>
@@ -1218,9 +1451,17 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                     ? lang === 'mr'
                       ? 'नोंद होत आहे...'
                       : 'Recording...'
+                    : payLater
+                    ? lang === 'mr'
+                      ? 'नंतर पैसे द्या नोंद जतन करा'
+                      : 'Save Pay Later Record'
+                    : isAdmin
+                    ? lang === 'mr'
+                      ? `प्रमाणित काउंटर पावती (#${nextUniquePavtiNumber}) जारी करा`
+                      : `Issue Verified Counter Pavti (#${nextUniquePavtiNumber})`
                     : lang === 'mr'
-                    ? `प्रमाणित काउंटर पावती (#${nextUniquePavtiNumber}) जारी करा`
-                    : `Issue Verified Counter Pavti (#${nextUniquePavtiNumber})`}
+                    ? 'रोख / वस्तू पावती नोंद सादर करा'
+                    : 'Submit Cash / In-Kind Receipt Entry'}
                 </span>
               </button>
             </div>
@@ -1274,10 +1515,9 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-[#171c23] shadow-sm space-y-6">
             <div className="text-center border-b-2 border-[#171c23] pb-4 space-y-1">
               <div className="text-xs font-bold">
-                || श्री गणेशाय नमः || •{' '}
                 {lang === 'mr'
-                  ? `सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
-                  : `Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
+                  ? `|| श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
+                  : `|| Shri Ganeshaya Namah || • Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold flex items-center justify-center gap-2">
                 <img
@@ -1298,12 +1538,12 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             <div className="flex flex-wrap justify-between gap-2 text-sm font-bold">
               <span>
                 {lang === 'mr'
-                  ? `पावती क्र. (Receipt No.): ASVMM-${yearAscii}-___________`
+                  ? `पावती क्र.: ASVMM-${yearAscii}-___________`
                   : `Receipt No.: ASVMM-${yearAscii}-___________`}
               </span>
               <span>
                 {lang === 'mr'
-                  ? `दिनांक (Date): ____ / ____ / ${mandalConfig.festivalYear}`
+                  ? `दिनांक: ____ / ____ / ${mandalConfig.festivalYear}`
                   : `Date: ____ / ____ / ${yearAscii}`}
               </span>
             </div>
@@ -1311,22 +1551,22 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             <div className="space-y-4 text-xs sm:text-sm font-medium leading-loose">
               <div className="border-b border-dashed border-neutral-400 pb-1">
                 {lang === 'mr'
-                  ? 'श्री./श्रीमती (Donor Name): _____________________________________________________'
+                  ? 'श्री./श्रीमती (देणगीदाराचे नाव): _____________________________________________________'
                   : 'Received From (Donor Name): _____________________________________________________'}
               </div>
               <div className="border-b border-dashed border-neutral-400 pb-1">
                 {lang === 'mr'
-                  ? 'पत्ता (Address / Wing / Flat): ___________________________________________________'
+                  ? 'पत्ता / सोसायटी / सदनिका क्र.: ___________________________________________________'
                   : 'Address / Wing / Flat No.: ______________________________________________________'}
               </div>
               <div className="border-b border-dashed border-neutral-400 pb-1">
                 {lang === 'mr'
-                  ? 'मोबाईल क्र. (Mobile): ____________________________________________________________'
+                  ? 'मोबाईल क्र.: ____________________________________________________________'
                   : 'Mobile No.: _____________________________________________________________________'}
               </div>
               <div className="border-b border-dashed border-neutral-400 pb-1">
                 {lang === 'mr'
-                  ? 'अक्षरी रक्कम (Amount in Words): _________________________________________________'
+                  ? 'अक्षरी रक्कम: _________________________________________________'
                   : 'Amount in Words: ________________________________________________________________'}
               </div>
             </div>
@@ -1360,18 +1600,18 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t-2 border-[#171c23]">
               <div className="text-base sm:text-lg font-extrabold border-2 border-[#171c23] px-4 py-2 rounded-xl">
                 {lang === 'mr'
-                  ? 'एकूण रुपये (Total ₹): ___________________ /-'
+                  ? 'एकूण रुपये (₹): ___________________ /-'
                   : 'Total Amount (₹): ___________________ /-'}
               </div>
               <div className="text-left sm:text-right text-xs font-bold space-y-6">
                 <div>
                   {lang === 'mr'
-                    ? 'पेमेंट माध्यम: [ ] रोख (Cash)   [ ] UPI   [ ] वस्तू दान'
+                    ? 'पेमेंट माध्यम: [ ] रोख   [ ] UPI   [ ] धनादेश   [ ] वस्तू दान'
                     : 'Mode: [ ] Cash   [ ] UPI   [ ] Cheque   [ ] In-Kind'}
                 </div>
                 <div>
                   {lang === 'mr'
-                    ? 'स्वीकारणाऱ्याची स्वाक्षरी व मंडळ शिक्का (Authorized Sign)'
+                    ? 'स्वीकारणाऱ्याची स्वाक्षरी व मंडळ शिक्का'
                     : 'Authorized Treasurer Signature & Mandal Seal'}
                 </div>
               </div>

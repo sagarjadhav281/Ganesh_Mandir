@@ -333,7 +333,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             <span className="material-symbols-outlined text-[18px]">fact_check</span>
             <span>
               {lang === 'mr'
-                ? 'खजिनदार बँक पडताळणी, प्रलंबित येणे व संपूर्ण ऑडिट इतिहास (Admin Payment Verification & Audit)'
+                ? 'खजिनदार बँक पडताळणी, प्रलंबित येणे व संपूर्ण ऑडिट इतिहास'
                 : 'Treasurer Bank Verification Queue, Pledged Receivables & Complete Audit History'}
             </span>
           </div>
@@ -414,7 +414,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             onClick={() => onNavigate('admin')}
             className="px-5 py-2.5 rounded-full bg-[#a43700] hover:bg-[#802a00] text-white text-xs font-bold shrink-0 cursor-pointer"
           >
-            {lang === 'mr' ? 'प्रशासकीय लॉगिन करा (Admin Login)' : 'Sign In as Administrator'}
+            {lang === 'mr' ? 'प्रशासकीय लॉगिन करा' : 'Sign In as Administrator'}
           </button>
         </div>
       )}
@@ -525,7 +525,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
               <div>
                 <strong>
                   {lang === 'mr'
-                    ? 'खजिनदार बँक पडताळणी नियम (Mandatory Bank Reconciliation Rule):'
+                    ? 'खजिनदार बँक पडताळणी नियम:'
                     : 'Mandatory Independent Bank Verification Protocol:'}
                 </strong>{' '}
                 {lang === 'mr'
@@ -601,18 +601,18 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         >
                           {item.status === 'verified'
                             ? lang === 'mr'
-                              ? '✓ प्रमाणित व पावती जारी (Verified)'
+                              ? '✓ प्रमाणित व पावती जारी'
                               : '✓ Verified & Pavti Issued'
                             : item.status === 'rejected'
                             ? lang === 'mr'
-                              ? '✕ नाकारले (Rejected)'
+                              ? '✕ नाकारले'
                               : '✕ Rejected'
                             : item.status === 'clarification_requested'
                             ? lang === 'mr'
-                              ? '⚠️ स्पष्टीकरण मागवले (Clarification Requested)'
+                              ? '⚠️ स्पष्टीकरण मागवले'
                               : '⚠️ Clarification Requested'
                             : lang === 'mr'
-                            ? '⏳ बँक पडताळणी प्रलंबित (Pending Verification)'
+                            ? '⏳ बँक पडताळणी प्रलंबित'
                             : '⏳ Pending Bank Verification'}
                         </span>
                         <span className="text-neutral-300">•</span>
@@ -621,7 +621,9 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="text-xs font-mono font-bold text-[#a43700] bg-[#fff8e1] px-2.5 py-0.5 rounded border border-[#ffb300]">
-                          Payment reference: {item.utrReference || 'Not provided'}
+                          {lang === 'mr'
+                            ? `पेमेंट संदर्भ: ${item.utrReference || 'दिलेला नाही'}`
+                            : `Payment reference: ${item.utrReference || 'Not provided'}`}
                         </span>
                       </div>
 
@@ -632,11 +634,13 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
 
                       {/* Seva Allocation Breakdown */}
                       <div className="text-xs text-[#5a4138] bg-[#fcfbf7] p-2.5 rounded-xl border border-[#efe8dc]">
-                        <strong>{lang === 'mr' ? 'सेवा वाटप:' : 'Seva Allocation:'}</strong> पूजा{' '}
-                        {formatINR(item.allocPooja, lang)} · प्रसाद{' '}
-                        {formatINR(item.allocPrasad, lang)} · स्पर्धा{' '}
-                        {formatINR(item.allocCultural, lang)} · मंडप{' '}
-                        {formatINR(item.allocMandap, lang)} · मिरवणूक{' '}
+                        <strong>{lang === 'mr' ? 'सेवा वाटप:' : 'Seva Allocation:'}</strong>{' '}
+                        {lang === 'mr' ? 'पूजा' : 'Pooja'} {formatINR(item.allocPooja, lang)} ·{' '}
+                        {lang === 'mr' ? 'प्रसाद' : 'Prasad'} {formatINR(item.allocPrasad, lang)} ·{' '}
+                        {lang === 'mr' ? 'सांस्कृतिक' : 'Cultural'}{' '}
+                        {formatINR(item.allocCultural, lang)} ·{' '}
+                        {lang === 'mr' ? 'मंडप' : 'Mandap'} {formatINR(item.allocMandap, lang)} ·{' '}
+                        {lang === 'mr' ? 'मिरवणूक' : 'Miravnuk'}{' '}
                         {formatINR(item.allocMiravnuk, lang)}
                         {item.miravnukSubType ? ` (${item.miravnukSubType})` : ''}
                       </div>
@@ -734,7 +738,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           <div>
                             <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
                               {lang === 'mr'
-                                ? 'बँक स्टेटमेंटमधील प्रत्यक्ष जमा रक्कम (Verified Bank Credit ₹) *'
+                                ? 'बँक स्टेटमेंटमधील प्रत्यक्ष जमा रक्कम (₹) *'
                                 : 'Verified Bank Statement Credit Amount (₹) *'}
                             </label>
                             <input
@@ -758,7 +762,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           <div>
                             <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
                               {lang === 'mr'
-                                ? 'बँक स्टेटमेंटमधील UTR क्र. (Verified Bank Statement UTR) *'
+                                ? 'बँक स्टेटमेंटमधील UTR क्र. *'
                                 : 'Verified Bank Statement UTR Reference *'}
                             </label>
                             <input
@@ -800,14 +804,14 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                                 )} was actually received.`}
                           </span>
                         </label>
-                      </div> : <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-950">Confirm that the named collector physically received this cash before approving it. The collector selected by the donor is shown in the payment reference and note above.</div>}
+                      </div> : <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-950">{lang === 'mr' ? 'मंजूर करण्यापूर्वी संबंधित सदस्याकडे ही रोख रक्कम प्रत्यक्षात जमा झाल्याची खात्री करा. निवडलेल्या सदस्याचे नाव वरील संदर्भात आणि शेऱ्यात दिले आहे.' : 'Confirm that the named collector physically received this cash before approving it. The collector selected by the donor is shown in the payment reference and note above.'}</div>}
 
                       {/* Step 2: Recorded Reason Input + Preset Chips */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="text-xs font-bold text-[#5a4138]">
                             {lang === 'mr'
-                              ? 'पडताळणी कारण / शेरा नोंदवा (Reason for Approval, Clarification, or Rejection) *'
+                              ? 'पडताळणी कारण / शेरा नोंदवा *'
                               : 'Record Verification Reason / Note (Required for Audit Trail) *'}
                           </label>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -880,7 +884,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           <span className="material-symbols-outlined text-[16px]">help_center</span>
                           <span>
                             {lang === 'mr'
-                              ? 'स्पष्टीकरण मागवा (Request Clarification)'
+                              ? 'स्पष्टीकरण मागवा'
                               : 'Request Clarification'}
                           </span>
                         </button>
@@ -905,7 +909,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           className="px-3.5 py-2 rounded-xl border border-[#ba1a1a]/50 text-[#ba1a1a] hover:bg-[#ffdad6] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <span className="material-symbols-outlined text-[16px]">cancel</span>
-                          <span>{lang === 'mr' ? 'नाकारा (Reject)' : 'Reject'}</span>
+                          <span>{lang === 'mr' ? 'नाकारा' : 'Reject'}</span>
                         </button>
 
                         {/* Approve & Issue Official Digital Pavti Button */}
@@ -961,7 +965,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                                 ? 'मंजूर होत आहे...'
                                 : 'Approving...'
                               : lang === 'mr'
-                              ? 'मंजूर करा व अधिकृत पावती द्या (Approve)'
+                              ? 'मंजूर करा व अधिकृत पावती द्या'
                               : 'Approve & Issue Official Pavti'}
                           </span>
                         </button>
@@ -981,7 +985,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             <div className="bg-white p-4 rounded-2xl border border-[#efe8dc] flex items-center justify-between">
               <div>
                 <div className="text-xs font-bold text-[#5a4138]">
-                  {lang === 'mr' ? 'आज वसुली नियोजित (Due Today)' : 'Scheduled Due Today'}
+                  {lang === 'mr' ? 'आज वसुली नियोजित' : 'Scheduled Due Today'}
                 </div>
                 <div className="text-2xl font-extrabold tabular-nums text-[#a43700] mt-1">
                   {formatINR(dueTodayTotal, lang)}
@@ -993,7 +997,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             <div className="bg-[#ffdad6]/40 p-4 rounded-2xl border border-[#ba1a1a]/30 flex items-center justify-between">
               <div>
                 <div className="text-xs font-bold text-[#93000a]">
-                  {lang === 'mr' ? 'मुदत उलटलेली (Overdue Pledges)' : 'Overdue Pledges'}
+                  {lang === 'mr' ? 'मुदत उलटलेली' : 'Overdue Pledges'}
                 </div>
                 <div className="text-2xl font-extrabold tabular-nums text-[#93000a] mt-1">
                   {formatINR(overdueTotal, lang)}
@@ -1029,7 +1033,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             >
               <h4 className="font-bold text-sm text-[#171c23]">
                 {lang === 'mr'
-                  ? 'नवीन कबूल केलेली येणे पावती नोंदवा (Add Pledged Receivable)'
+                  ? 'नवीन कबूल केलेली येणे पावती नोंदवा'
                   : 'Record New Pledged Vargani Receivable'}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1091,10 +1095,10 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                   className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-white text-sm font-semibold"
                 >
                   <option value="pledged_pending">
-                    {lang === 'mr' ? 'आज देय / प्रलंबित (Due Today)' : 'Due Today / Pending'}
+                    {lang === 'mr' ? 'आज देय / प्रलंबित' : 'Due Today / Pending'}
                   </option>
                   <option value="pledged_overdue">
-                    {lang === 'mr' ? 'मुदत उलटलेली (Overdue)' : 'Overdue Receivable'}
+                    {lang === 'mr' ? 'मुदत उलटलेली' : 'Overdue Receivable'}
                   </option>
                 </select>
               </div>
@@ -1121,8 +1125,8 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: 'all', labelMr: `सर्व येणे (${pledgedList.length})`, labelEn: `All Pledges (${pledgedList.length})` },
-              { id: 'due_today', labelMr: 'आज देय (Due Today)', labelEn: 'Due Today' },
-              { id: 'overdue', labelMr: 'मुदत संपलेले (Overdue)', labelEn: 'Overdue' },
+              { id: 'due_today', labelMr: 'आज देय', labelEn: 'Due Today' },
+              { id: 'overdue', labelMr: 'मुदत संपलेले', labelEn: 'Overdue' },
             ].map((f) => (
               <button
                 key={f.id}
@@ -1183,7 +1187,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                       <div>
                         <div className="text-[11px] text-[#5a4138]">
                           {lang === 'mr'
-                            ? 'शिल्लक कबूल येणे (Remaining Pledged)'
+                            ? 'शिल्लक कबूल येणे'
                             : 'Remaining Pledged Balance'}
                         </div>
                         <div className="text-xl font-extrabold tabular-nums text-[#171c23]">
@@ -1233,7 +1237,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         >
                           <span className="material-symbols-outlined text-[15px]">payments</span>
                           <span>
-                            {lang === 'mr' ? 'पूर्ण जमा करा (Settle Full)' : 'Settle Full'}
+                            {lang === 'mr' ? 'पूर्ण जमा करा' : 'Settle Full'}
                           </span>
                         </button>
                       </div>
@@ -1275,7 +1279,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           <div>
                             <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
                               {lang === 'mr'
-                                ? 'आज जमा झालेली रक्कम (Installment ₹) *'
+                                ? 'आज जमा झालेली रक्कम (₹) *'
                                 : 'Installment Amount Received (₹) *'}
                             </label>
                             <input
@@ -1309,7 +1313,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                               className="w-full min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#e2d9cc] text-xs font-semibold"
                             >
                               <option value="cash">
-                                {lang === 'mr' ? 'रोख (Counter Cash)' : 'Counter Cash'}
+                                {lang === 'mr' ? 'रोख' : 'Counter Cash'}
                               </option>
                             </select>
                           </div>
@@ -1321,7 +1325,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                           onChange={(e) => setPartialPayNote(e.target.value)}
                           placeholder={
                             lang === 'mr'
-                              ? 'हप्त्याचा तपशील / UTR किंवा धनादेश क्र. (Optional note)'
+                              ? 'हप्त्याचा तपशील / UTR किंवा धनादेश क्र. (ऐच्छिक)'
                               : 'Installment note / UTR or Cheque ref...'
                           }
                           className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#e2d9cc] text-xs"
@@ -1383,8 +1387,8 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                 </span>
                 <span>
                   {lang === 'mr'
-                    ? 'अपरिवर्तनीय प्रशासकीय ऑडिट नोंदवही (Immutable Audit Trail `/auditLogs`)'
-                    : 'Immutable Administrative Verification Audit Log (`/auditLogs`)'}
+                    ? 'अपरिवर्तनीय प्रशासकीय ऑडिट नोंदवही'
+                    : 'Immutable Administrative Verification Audit Log'}
                 </span>
               </h3>
               <p className="text-xs text-[#5a4138]">
@@ -1397,18 +1401,18 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'ALL', mr: 'सर्व कृती', en: 'All Actions' },
-                { id: 'APPROVE_PAYMENT', mr: 'मंजूर (Approved)', en: 'Approved' },
+                { id: 'APPROVE_PAYMENT', mr: 'मंजूर', en: 'Approved' },
                 {
                   id: 'PARTIAL_PLEDGE_PAYMENT',
-                  mr: 'आंशिक हप्ता (Partial)',
+                  mr: 'आंशिक हप्ता',
                   en: 'Partial Pledge',
                 },
                 {
                   id: 'REQUEST_CLARIFICATION',
-                  mr: 'स्पष्टीकरण (Clarification)',
+                  mr: 'स्पष्टीकरण',
                   en: 'Clarification',
                 },
-                { id: 'REJECT_PAYMENT', mr: 'नाकारलेले (Rejected)', en: 'Rejected' },
+                { id: 'REJECT_PAYMENT', mr: 'नाकारलेले', en: 'Rejected' },
                 { id: 'RECORD_COUNTER_PAVTI', mr: 'काउंटर पावती', en: 'Counter Pavti' },
                 { id: 'RECORD_EXPENSE', mr: 'खर्च नोंद', en: 'Expense Recorded' },
               ].map((af) => (
@@ -1473,34 +1477,34 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         >
                           {log.action === 'APPROVE_PAYMENT'
                             ? lang === 'mr'
-                              ? '✓ UPI पेमेंट मंजूर (APPROVED)'
+                              ? '✓ UPI पेमेंट मंजूर'
                               : '✓ UPI PAYMENT APPROVED'
                             : log.action === 'PARTIAL_PLEDGE_PAYMENT'
                             ? lang === 'mr'
-                              ? '✓ आंशिक येणे हप्ता जमा (PARTIAL INSTALLMENT)'
+                              ? '✓ आंशिक येणे हप्ता जमा'
                               : '✓ PARTIAL PLEDGE INSTALLMENT'
                             : log.action === 'REQUEST_CLARIFICATION'
                             ? lang === 'mr'
-                              ? '⚠️ स्पष्टीकरण मागवले (CLARIFICATION REQUESTED)'
+                              ? '⚠️ स्पष्टीकरण मागवले'
                               : '⚠️ CLARIFICATION REQUESTED'
                             : log.action === 'REJECT_PAYMENT'
                             ? lang === 'mr'
-                              ? '✕ पेमेंट नाकारले (REJECTED)'
+                              ? '✕ पेमेंट नाकारले'
                               : '✕ PAYMENT REJECTED'
                             : log.action === 'SETTLE_PLEDGE'
                             ? lang === 'mr'
-                              ? '✓ येणे पावती पूर्ण जमा (PLEDGE SETTLED)'
+                              ? '✓ येणे पावती पूर्ण जमा'
                               : '✓ PLEDGE SETTLED IN FULL'
                             : log.action === 'RECORD_EXPENSE'
                             ? lang === 'mr'
-                              ? '✓ उत्सव खर्च व्हाउचर नोंद (EXPENSE RECORDED)'
+                              ? '✓ उत्सव खर्च व्हाउचर नोंद'
                               : '✓ EXPENSE VOUCHER RECORDED'
                             : log.action === 'UPDATE_EXPENSE_STATUS'
                             ? lang === 'mr'
-                              ? '✓ खर्च व्हाउचर स्थिती अद्ययावत (EXPENSE UPDATED)'
+                              ? '✓ खर्च व्हाउचर स्थिती अद्ययावत'
                               : '✓ EXPENSE STATUS UPDATED'
                             : lang === 'mr'
-                            ? '✓ प्रत्यक्ष काउंटर पावती (COUNTER PAVTI)'
+                            ? '✓ प्रत्यक्ष काउंटर पावती'
                             : '✓ COUNTER PAVTI RECORDED'}
                         </span>
                         <span className="text-neutral-300">•</span>

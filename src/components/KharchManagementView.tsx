@@ -357,7 +357,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <span className="material-symbols-outlined text-[16px]">donut_small</span>
             <span>
               {lang === 'mr'
-                ? 'उत्सव खर्च व देय बिले व्यवस्थापन (Kharch & Payable Management)'
+                ? 'उत्सव खर्च व देय बिले व्यवस्थापन'
                 : 'Festival Expense & Payable Management'}
             </span>
           </div>
@@ -425,7 +425,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                   : 'text-[#5a4138] hover:text-[#171c23]'
               }`}
             >
-              {lang === 'mr' ? 'खर्च गोषवारा' : 'Kharch Overview'}
+              {lang === 'mr' ? 'खर्च गोषवारा' : 'Expense Overview'}
             </button>
             <button
               type="button"
@@ -437,7 +437,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
               }`}
             >
               <span className="material-symbols-outlined text-[15px]">add</span>
-              <span>{lang === 'mr' ? 'नवीन खर्च जोडा' : 'Add Kharch'}</span>
+              <span>{lang === 'mr' ? 'नवीन खर्च जोडा' : 'Add Expense'}</span>
             </button>
           </div>
         </div>
@@ -450,7 +450,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div className="bg-[#ba1a1a] text-white rounded-2xl p-5 shadow-sm space-y-1">
               <div className="text-xs font-bold text-[#ffdad6]">
                 {lang === 'mr'
-                  ? '१. एकूण अदा केलेला खर्च (Total Paid Expenses)'
+                  ? '१. एकूण अदा केलेला खर्च'
                   : '1. Total Paid Expenses'}
               </div>
               <div className="text-3xl font-extrabold tabular-nums">
@@ -466,7 +466,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div className="bg-amber-50 rounded-2xl p-5 border-2 border-amber-500/50 shadow-xs space-y-1">
               <div className="text-xs font-bold text-amber-950">
                 {lang === 'mr'
-                  ? '२. मंजूर पण अद्याप देय खर्च (Approved Unpaid)'
+                  ? '२. मंजूर पण अद्याप देय खर्च'
                   : '2. Approved But Unpaid Expenses'}
               </div>
               <div className="text-3xl font-extrabold tabular-nums text-amber-800">
@@ -482,7 +482,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div className="bg-emerald-50 rounded-2xl p-5 border-2 border-emerald-600/40 shadow-xs space-y-1">
               <div className="text-xs font-bold text-emerald-950">
                 {lang === 'mr'
-                  ? '३. उपलब्ध रोख व बँक शिल्लक (Available Balance)'
+                  ? '३. उपलब्ध रोख व बँक शिल्लक'
                   : '3. Available Monetary Balance'}
               </div>
               <div className="text-3xl font-extrabold tabular-nums text-emerald-800">
@@ -504,7 +504,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div className="bg-white rounded-2xl p-5 border border-[#efe8dc] shadow-xs space-y-1">
               <div className="text-xs font-bold text-[#5a4138]">
                 {lang === 'mr'
-                  ? '४. समिती मंजुरी प्रलंबित (Pending Approval)'
+                  ? '४. समिती मंजुरी प्रलंबित'
                   : '4. Pending Committee Approval'}
               </div>
               <div className="text-3xl font-extrabold tabular-nums text-[#5a4138]">
@@ -524,7 +524,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
               <div>
                 <h3 className="text-base font-extrabold text-[#171c23]">
                   {lang === 'mr'
-                    ? 'विभागनिहाय खर्च वाटप (Paid + Approved Unpaid)'
+                    ? 'विभागनिहाय खर्च वाटप'
                     : 'Departmental Expense Breakdown'}
                 </h3>
                 <p className="text-xs text-[#5a4138]">
@@ -666,14 +666,14 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                           >
                             {isPaid
                               ? lang === 'mr'
-                                ? '✓ रक्कम अदा केली (Paid)'
+                                ? '✓ रक्कम अदा केली'
                                 : '✓ Paid & Settled'
                               : isApprovedUnpaid
                               ? lang === 'mr'
-                                ? '⏳ मंजूर पण अद्याप देय (Approved Unpaid)'
+                                ? '⏳ मंजूर पण अद्याप देय'
                                 : '⏳ Approved Unpaid'
                               : lang === 'mr'
-                              ? 'मंजुरी प्रलंबित (Pending Approval)'
+                              ? 'मंजुरी प्रलंबित'
                               : 'Pending Approval'}
                           </span>
                         </div>
@@ -753,7 +753,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                             >
                               {lang === 'mr'
-                                ? 'पेमेंट अदा करा (Mark Paid)'
+                                ? 'पेमेंट अदा करा'
                                 : 'Mark Paid'}
                             </button>
                           )}
@@ -776,12 +776,12 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div>
               <h3 className="text-lg font-extrabold text-[#171c23]">
                 {lang === 'mr'
-                  ? 'नवीन उत्सव खर्च नोंदणी फॉर्म (Add Kharch Voucher)'
+                  ? 'नवीन उत्सव खर्च नोंदणी फॉर्म'
                   : 'Record New Festival Expense Voucher'}
               </h3>
               <p className="text-xs text-[#5a4138]">
                 {lang === 'mr'
-                  ? 'खर्च अदा केला असल्यास "Paid" निवडा किंवा बिल मंजूर असून पेमेंट बाकी असल्यास "Approved Unpaid" निवडा.'
+                  ? 'खर्च अदा केला असल्यास "रक्कम अदा केली" निवडा किंवा बिल मंजूर असून पेमेंट बाकी असल्यास "मंजूर पण अद्याप देय" निवडा.'
                   : 'Select whether this expense has been Paid or is Approved but Unpaid.'}
               </p>
             </div>
@@ -798,7 +798,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
           <div className="space-y-2">
             <label className="block text-xs font-bold text-[#5a4138]">
               {lang === 'mr'
-                ? 'खर्च विभाग निवडा (Select Department)'
+                ? 'खर्च विभाग निवडा'
                 : 'Select Expense Department'}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -828,7 +828,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
                 {lang === 'mr'
-                  ? 'खर्चाचे शीर्षक / तपशील (Expense Description) *'
+                  ? 'खर्चाचे शीर्षक / तपशील *'
                   : 'Expense Title / Description *'}
               </label>
               <input
@@ -848,7 +848,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div>
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
                 {lang === 'mr'
-                  ? 'व्यापारी / पुरवठादार नाव (Vendor Name) *'
+                  ? 'व्यापारी / पुरवठादार नाव *'
                   : 'Vendor / Payee Name *'}
               </label>
               <input
@@ -867,7 +867,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                {lang === 'mr' ? 'खर्च रक्कम (Amount ₹) *' : 'Expense Amount (₹) *'}
+                {lang === 'mr' ? 'खर्च रक्कम (₹) *' : 'Expense Amount (₹) *'}
               </label>
               <input
                 type="number"
@@ -881,7 +881,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                {lang === 'mr' ? 'पेमेंट माध्यम (Payment Mode)' : 'Payment Mode'}
+                {lang === 'mr' ? 'पेमेंट माध्यम' : 'Payment Mode'}
               </label>
               <select
                 value={paymentMode}
@@ -894,13 +894,13 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                   {lang === 'mr' ? 'UPI ट्रान्सफर' : 'UPI Transfer'}
                 </option>
                 <option value="cash">
-                  {lang === 'mr' ? 'रोख (Cash)' : 'Cash'}
+                  {lang === 'mr' ? 'रोख' : 'Cash'}
                 </option>
                 <option value="bank_transfer">
                   {lang === 'mr' ? 'NEFT / IMPS बँक ट्रान्सफर' : 'NEFT / IMPS Bank Transfer'}
                 </option>
                 <option value="cheque">
-                  {lang === 'mr' ? 'धनादेश (Cheque)' : 'Bank Cheque'}
+                  {lang === 'mr' ? 'धनादेश' : 'Bank Cheque'}
                 </option>
               </select>
             </div>
@@ -908,7 +908,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
             <div>
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
                 {lang === 'mr'
-                  ? 'पेमेंट स्थिती (Expense Payment Status) *'
+                  ? 'पेमेंट स्थिती *'
                   : 'Expense Payment Status *'}
               </label>
               <select
@@ -922,17 +922,17 @@ export const KharchManagementView: React.FC<KharchProps> = ({
               >
                 <option value="paid">
                   {lang === 'mr'
-                    ? '✓ रक्कम अदा केली (Paid — उपलब्ध शिल्लकमधून वजा करा)'
+                    ? '✓ रक्कम अदा केली (उपलब्ध शिल्लकमधून वजा करा)'
                     : '✓ Paid (Deduct from Available Cash Balance)'}
                 </option>
                 <option value="approved_unpaid">
                   {lang === 'mr'
-                    ? '⏳ समिती मंजूर पण अद्याप देय (Approved But Unpaid)'
+                    ? '⏳ समिती मंजूर पण अद्याप देय'
                     : '⏳ Approved But Unpaid (Awaiting Vendor Payout)'}
                 </option>
                 <option value="pending_approval">
                   {lang === 'mr'
-                    ? 'मंजुरी प्रलंबित (Pending Committee Approval)'
+                    ? 'मंजुरी प्रलंबित'
                     : 'Pending Committee Approval'}
                 </option>
               </select>
@@ -940,7 +940,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                {lang === 'mr' ? 'बिल दिनांक (Expense Date)' : 'Expense Date'}
+                {lang === 'mr' ? 'बिल दिनांक' : 'Expense Date'}
               </label>
               <input
                 type="text"
@@ -954,7 +954,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
           <div className="space-y-2">
             <label className="block text-xs font-bold text-[#5a4138]">
               {lang === 'mr'
-                ? 'पक्के बिल / पावती फोटो अपलोड करा (Optional Vendor Bill)'
+                ? 'पक्के बिल / पावती फोटो अपलोड करा (ऐच्छिक)'
                 : 'Upload Vendor Bill / Invoice Photo'}
             </label>
             <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-[#e65100]/40 bg-[#fcfbf7] cursor-pointer">

@@ -134,7 +134,7 @@ export const FeedbackView: React.FC<FeedbackProps> = ({
           <span className="material-symbols-outlined text-[16px]">support_agent</span>
           <span>
             {lang === 'mr'
-              ? '२४x७ थेट सेवा कक्ष (Active Round-the-Clock Seva Desk)'
+              ? '२४x७ थेट सेवा कक्ष'
               : '24x7 Active Devotee Seva & Feedback Desk'}
           </span>
         </div>
@@ -323,7 +323,7 @@ export const FeedbackView: React.FC<FeedbackProps> = ({
                 ? 'अभिप्राय पाठवला जात आहे...'
                 : 'Submitting Feedback...'
               : lang === 'mr'
-              ? 'अभिप्राय मंडळाकडे पाठवा (Submit Feedback)'
+              ? 'अभिप्राय मंडळाकडे पाठवा'
               : 'Submit Devotee Feedback'}
           </span>
         </button>
@@ -372,9 +372,9 @@ export const FeedbackView: React.FC<FeedbackProps> = ({
                       }
                       className="px-3 py-1.5 rounded-lg border border-[#e2d9cc] text-xs font-bold bg-[#fcfbf7]"
                     >
-                      <option value="new">नवीन (New)</option>
-                      <option value="acknowledged">दखल घेतली (Acknowledged)</option>
-                      <option value="resolved">निराकरण पूर्ण (Resolved)</option>
+                      <option value="new">{lang === 'mr' ? 'नवीन' : 'New'}</option>
+                      <option value="acknowledged">{lang === 'mr' ? 'दखल घेतली' : 'Acknowledged'}</option>
+                      <option value="resolved">{lang === 'mr' ? 'निराकरण पूर्ण' : 'Resolved'}</option>
                     </select>
                   </div>
                 </div>

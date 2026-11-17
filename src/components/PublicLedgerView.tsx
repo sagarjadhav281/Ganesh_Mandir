@@ -383,7 +383,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
           ].map((action) => <button key={action.id} type="button" onClick={() => onNavigate(action.id)} className={`concept-action flex items-center gap-3 rounded-2xl border px-5 py-4 text-left transition-all ${action.primary ? 'border-[#cf5909] bg-gradient-to-r from-[#df6d06] to-[#c95006] text-white shadow-md' : 'border-[#edd9bf] bg-white text-[#58331f] shadow-sm hover:border-[#d99651]'}`}><span className={`material-symbols-outlined rounded-xl p-2 ${action.primary ? 'bg-white/20' : 'bg-[#fff1d8] text-[#bd580c]'}`}>{action.icon}</span><span><strong className="block text-sm">{action.title}</strong><span className={`text-xs ${action.primary ? 'text-white/85' : 'text-[#94725b]'}`}>{action.sub}</span></span><span className="material-symbols-outlined ml-auto text-[18px]">arrow_forward</span></button>)}
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'वर्गणी स्थिती ट्रॅकर' : 'Donation status tracker'}</h2><span className="rounded-full bg-[#fff2db] px-2.5 py-1 text-[11px] font-bold text-[#a34c0b]">{pendingCount} {lang === 'mr' ? 'प्रलंबित' : 'pending'}</span></div><p className="mt-2 text-sm text-[#78604f]">{lang === 'mr' ? 'वर्गणी सादर केल्यानंतर पडताळणी आणि पावतीची स्थिती येथे तपासा.' : 'Check your submission, verification, and receipt status.'}</p><button type="button" onClick={() => onNavigate('submitted')} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#fff1d8] px-4 py-2.5 text-xs font-extrabold text-[#9c4407] hover:bg-[#ffe4af]">{lang === 'mr' ? 'स्थिती तपासा' : 'Track your payment'}<span className="material-symbols-outlined text-[16px]">arrow_forward</span></button></div>
+          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}</h2><span className="rounded-full bg-[#fff2db] px-2.5 py-1 text-[11px] font-bold text-[#a34c0b]">{pendingCount} {lang === 'mr' ? 'प्रलंबित' : 'pending'}</span></div><p className="mt-2 text-sm text-[#78604f]">{lang === 'mr' ? 'वर्गणी सादर केल्यानंतर पडताळणी आणि पावती येथे शोधा.' : 'Search and check your submission, verification, and receipt status.'}</p><button type="button" onClick={() => onNavigate('submitted')} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#fff1d8] px-4 py-2.5 text-xs font-extrabold text-[#9c4407] hover:bg-[#ffe4af]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}<span className="material-symbols-outlined text-[16px]">arrow_forward</span></button></div>
           <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'झटपट प्रवेश' : 'Quick access'}</h2><div className="mt-3 grid gap-1">{[{id:'ledger' as AppTab,icon:'menu_book',mr:'व्यवहार सारांश',en:'Transaction Summary'},{id:'pending_queue' as AppTab,icon:'verified_user',mr:'पडताळणी',en:'Verification'},{id:'kharch' as AppTab,icon:'account_balance_wallet',mr:'खर्च',en:'Expenses'}].map((link) => <button key={link.id} type="button" onClick={() => onNavigate(link.id)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-[#634532] hover:bg-[#fff5e6]"><span className="material-symbols-outlined text-[18px] text-[#ba5814]">{link.icon}</span>{lang === 'mr' ? link.mr : link.en}<span className="material-symbols-outlined ml-auto text-[16px]">chevron_right</span></button>)}</div></div>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
@@ -425,8 +425,8 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                 <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
                 <span>
                   {lang === 'mr'
-                    ? 'ऑनलाईन वर्गणी द्या (Manual UPI QR)'
-                    : 'Donate Vargani (Manual UPI QR)'}
+                    ? 'ऑनलाईन वर्गणी द्या (UPI QR)'
+                    : 'Donate (UPI QR)'}
                 </span>
               </button>
 
@@ -451,7 +451,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                 <span className="material-symbols-outlined text-[16px]">picture_as_pdf</span>
                 <span>
                   {lang === 'mr'
-                    ? 'आर्थिक अहवाल PDF (Financial Report)'
+                    ? 'आर्थिक अहवाल PDF'
                     : 'Download Financial Report PDF'}
                 </span>
               </button>
@@ -474,7 +474,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
             <div className="flex items-center justify-between">
               <div className="text-xs text-[#75523c] font-semibold">
                 {lang === 'mr'
-                  ? 'उपलब्ध रोख व बँक शिल्लक (Available Balance)'
+                  ? 'उपलब्ध रोख व बँक शिल्लक'
                   : 'Available Monetary Balance'}
               </div>
               <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
@@ -523,7 +523,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               </span>
               <span>
                 {lang === 'mr'
-                  ? 'संपूर्ण ८-कलमी आर्थिक डॅशबोर्ड (Complete 8-Metric Financial Dashboard)'
+                  ? 'संपूर्ण ८-कलमी आर्थिक डॅशबोर्ड'
                   : 'Complete 8-Metric Real-Time Financial Management Dashboard'}
               </span>
             </h2>
@@ -787,7 +787,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
             </div>
             <div className="text-[11px] text-purple-900 font-semibold">
               {lang === 'mr'
-                ? 'रोख शिल्लकमध्ये ₹० प्रभाव (Zero Cash Balance Impact)'
+                ? 'रोख शिल्लकमध्ये ₹० प्रभाव'
                 : 'Strictly separate — ₹0 added to cash balance'}
             </div>
           </div>
@@ -802,7 +802,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
             <div className="text-[#171c23]">
               <strong>
                 {lang === 'mr'
-                  ? 'थेट गणितीय व्यवहार सारांश पडताळणी (Live Database Reconciliation Verified):'
+                  ? 'थेट गणितीय व्यवहार सारांश पडताळणी:'
                   : 'Live Database Mathematical Reconciliation Verified:'}
               </strong>{' '}
               <span className="font-mono text-[#5a4138]">
@@ -832,7 +832,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                     )})  |  Verified (${formatINR(
                       donationMetrics.totalVerifiedMonetary,
                       lang
-                    )}) - Paid Kharch (${formatINR(
+                    )}) - Paid Expenses (${formatINR(
                       expenseAndBalanceMetrics.totalPaidExpenses,
                       lang
                     )}) = Available (${formatINR(
@@ -846,8 +846,10 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
           <span className="text-[11px] font-extrabold text-emerald-700 shrink-0">
             {reconciliationCheck.allReconciled
               ? lang === 'mr'
-                ? '✓ १००% अचूक जुळणी (Reconciled)'
+                ? '✓ १००% अचूक जुळणी'
                 : '✓ 100% Reconciled with DB'
+              : lang === 'mr'
+              ? 'तपासत आहे...'
               : 'Checking...'}
           </span>
         </div>
@@ -880,35 +882,35 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
             <div className="space-y-3.5">
               {[
                 {
-                  labelMr: 'श्रींची पूजा व आरती (Pooja & Aarti)',
+                  labelMr: 'श्रींची पूजा व आरती',
                   labelEn: 'Pooja & Daily Aarti',
                   val: donationMetrics.poojaTotal,
                   icon: 'self_improvement',
                   color: 'bg-[#e65100]',
                 },
                 {
-                  labelMr: 'महाप्रसाद व अन्नदान (Mahaprasad & Annadan)',
+                  labelMr: 'महाप्रसाद व अन्नदान',
                   labelEn: 'Mahaprasad & Annadan',
                   val: donationMetrics.prasadTotal,
                   icon: 'restaurant',
                   color: 'bg-[#feb300]',
                 },
                 {
-                  labelMr: 'मंडप व विद्युत रोषणाई (Mandap & Lighting)',
+                  labelMr: 'मंडप व विद्युत रोषणाई',
                   labelEn: 'Mandap & Lighting',
                   val: donationMetrics.mandapTotal,
                   icon: 'festival',
                   color: 'bg-[#a43700]',
                 },
                 {
-                  labelMr: 'मिरवणूक सोहळा व ढोल-ताशा (Miravnuk Seva)',
+                  labelMr: 'मिरवणूक सोहळा व ढोल-ताशा',
                   labelEn: 'Miravnuk & Dhol-Tasha',
                   val: donationMetrics.miravnukTotal,
                   icon: 'celebration',
                   color: 'bg-emerald-600',
                 },
                 {
-                  labelMr: 'सांस्कृतिक व सामाजिक उपक्रम (Cultural Events)',
+                  labelMr: 'सांस्कृतिक व सामाजिक उपक्रम',
                   labelEn: 'Cultural & Youth Events',
                   val: donationMetrics.culturalTotal,
                   icon: 'theater_comedy',
@@ -950,7 +952,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               <div>
                 <h3 className="text-base font-extrabold text-[#171c23]">
                   {lang === 'mr'
-                    ? 'आपली पसंतीची सेवा वर्गणी आखा (Quick Custom Seva Planner)'
+                    ? 'आपली पसंतीची सेवा वर्गणी आखा'
                     : 'Interactive Custom Seva Allocation Planner'}
                 </h3>
                 <p className="text-xs text-[#5a4138]">
@@ -1028,11 +1030,17 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
           <div className="bg-white rounded-3xl overflow-hidden border-2 border-[#e4d8c5] shadow-md">
             <div className="bg-[#a43700] text-white p-5 text-center space-y-1 border-b-4 border-[#feb300]">
               <div className="text-[11px] font-bold text-[#ffdeac] tracking-widest uppercase">
-                || श्री गणेशाय नमः || • अधिकृत डिजिटल पावती
+                {lang === 'mr'
+                  ? '|| श्री गणेशाय नमः || • अधिकृत डिजिटल पावती'
+                  : '|| SHRI GANESHAYA NAMAH || • OFFICIAL DIGITAL RECEIPT'}
               </div>
-              <h3 className="text-lg font-extrabold">{mandalConfig.mandalNameMr}</h3>
+              <h3 className="text-lg font-extrabold">
+                {lang === 'mr' ? mandalConfig.mandalNameMr : mandalConfig.mandalNameEn}
+              </h3>
               <p className="text-[11px] text-[#ffdbcf]">
-                {mandalConfig.addressMr} | नोंदणी क्र.: {mandalConfig.regNumber}
+                {lang === 'mr'
+                  ? `${mandalConfig.addressMr} | नोंदणी क्र.: ${mandalConfig.regNumber}`
+                  : `${mandalConfig.addressEn} | Reg. No.: ${mandalConfig.regNumber}`}
               </p>
             </div>
 
@@ -1381,7 +1389,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
             <span>
               {privacyMaskEnabled
                 ? lang === 'mr'
-                  ? 'घर क्र. गोपनीय (Privacy ON)'
+                  ? 'घर क्र. गोपनीय'
                   : 'Flat Masking ON'
                 : lang === 'mr'
                 ? 'पूर्ण परिसर पहा'
@@ -1443,7 +1451,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
         <div className="bg-emerald-50/80 rounded-2xl p-5 border border-emerald-600/30 shadow-xs space-y-1.5">
           <div className="text-xs font-bold text-emerald-950">
             {lang === 'mr'
-              ? 'उपलब्ध रोख व बँक शिल्लक (Available Balance)'
+              ? 'उपलब्ध रोख व बँक शिल्लक'
               : 'Available Monetary Balance'}
           </div>
           <div className="text-2xl font-extrabold tabular-nums text-emerald-800">
@@ -1459,7 +1467,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
         <div className="bg-purple-50/70 rounded-2xl p-5 border border-purple-300 shadow-xs space-y-1.5">
           <div className="text-xs font-bold text-purple-950">
             {lang === 'mr'
-              ? 'स्वतंत्र वस्तू / जिन्नस भांडार (In-Kind)'
+              ? 'स्वतंत्र वस्तू / जिन्नस भांडार'
               : 'Separate In-Kind Material Donations'}
           </div>
           <div className="text-2xl font-extrabold tabular-nums text-purple-800">
@@ -1571,7 +1579,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                 : maskDonorNameForPublicLedger(item.donorName);
             const displayAddress = !hasConsent
               ? lang === 'mr'
-                ? 'गोपनीय पत्ता (संमती संरक्षित • Privacy Protected)'
+                ? 'गोपनीय पत्ता (संमती संरक्षित)'
                 : 'Private Address (Consent Protected)'
               : privacyMaskEnabled
               ? maskAddressForPublicLedger(item.address)
@@ -1597,14 +1605,14 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                           : '✓ Verified UPI'
                         : item.paymentMode === 'cash'
                         ? lang === 'mr'
-                          ? '✓ रोख जमा (Cash)'
+                          ? '✓ रोख जमा'
                           : '✓ Counter Cash'
                         : item.paymentMode === 'cheque'
                         ? lang === 'mr'
-                          ? '✓ धनादेश (Cheque)'
+                          ? '✓ धनादेश'
                           : '✓ Cheque'
                         : lang === 'mr'
-                        ? '✓ वस्तू दान (In-Kind)'
+                        ? '✓ वस्तू दान'
                         : '✓ In-Kind Seva'}
                     </span>
                   </div>
@@ -1623,15 +1631,17 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                     {item.amount > 0 && (
                       <span>
                         <strong>{lang === 'mr' ? 'सेवा वाटप:' : 'Allocation:'}</strong>{' '}
-                        {item.allocPooja > 0 ? `पूजा ${formatINR(item.allocPooja, lang)} · ` : ''}
+                        {item.allocPooja > 0
+                          ? `${lang === 'mr' ? 'पूजा' : 'Pooja'} ${formatINR(item.allocPooja, lang)} · `
+                          : ''}
                         {item.allocPrasad > 0
-                          ? `प्रसाद ${formatINR(item.allocPrasad, lang)} · `
+                          ? `${lang === 'mr' ? 'प्रसाद' : 'Prasad'} ${formatINR(item.allocPrasad, lang)} · `
                           : ''}
                         {item.allocMandap > 0
-                          ? `मंडप ${formatINR(item.allocMandap, lang)} · `
+                          ? `${lang === 'mr' ? 'मंडप' : 'Mandap'} ${formatINR(item.allocMandap, lang)} · `
                           : ''}
                         {item.allocMiravnuk > 0
-                          ? `मिरवणूक ${formatINR(item.allocMiravnuk, lang)}`
+                          ? `${lang === 'mr' ? 'मिरवणूक' : 'Miravnuk'} ${formatINR(item.allocMiravnuk, lang)}`
                           : ''}
                       </span>
                     )}
@@ -1676,7 +1686,9 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                         </div>
                         {isCombined && (
                           <div className="text-[11px] text-purple-800 font-semibold">
-                            + वस्तू मूल्य {formatINR(item.inKindEstimatedValue, lang)} (स्वतंत्र)
+                            {lang === 'mr'
+                              ? `+ वस्तू मूल्य ${formatINR(item.inKindEstimatedValue, lang)} (स्वतंत्र)`
+                              : `+ In-Kind Value ${formatINR(item.inKindEstimatedValue, lang)} (Separate)`}
                           </div>
                         )}
                       </>
@@ -1734,10 +1746,10 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                     >
                       {isPaid
                         ? lang === 'mr'
-                          ? '✓ रक्कम अदा केली (Paid Expense)'
+                          ? '✓ रक्कम अदा केली'
                           : '✓ Paid & Settled'
                         : lang === 'mr'
-                        ? '⏳ समिती मंजूर — अद्याप देय (Approved Unpaid)'
+                        ? '⏳ समिती मंजूर — अद्याप देय'
                         : '⏳ Approved But Unpaid'}
                     </span>
                     <span className="text-neutral-300">•</span>

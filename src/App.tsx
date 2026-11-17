@@ -443,8 +443,8 @@ export default function App() {
     if (existingTrackingSnap.exists()) {
       throw new Error(
         lang === 'mr'
-          ? 'हा पेमेंट संदर्भ आणि मोबाईल क्रमांक यापूर्वीच नोंदवला गेला आहे! कृपया पावती ट्रॅकिंग तपासा.'
-          : 'This payment reference and mobile number were already submitted. Please check Track Status.'
+          ? 'हा पेमेंट संदर्भ आणि मोबाईल क्रमांक यापूर्वीच नोंदवला गेला आहे! कृपया पावती शोधा.'
+          : 'This payment reference and mobile number were already submitted. Please check Search Receipt.'
       );
     }
 
@@ -529,7 +529,7 @@ export default function App() {
     setRecentSubmission(created);
     showToast(
       lang === 'mr'
-        ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित (Payment Submitted - Awaiting Admin Verification)'
+        ? 'पेमेंट सादर झाले — खजिनदार बँक पडताळणी प्रलंबित'
         : 'Payment Submitted - Awaiting Admin Verification'
     );
     return created;
@@ -554,9 +554,15 @@ export default function App() {
       handleDatabaseError(err, OperationType.CREATE, `donationSubmissions/${submissionId}`);
     }
     setRecentSubmission(created);
-    showToast(submissionData.paymentMode === 'cash'
-      ? 'Cash submission recorded — awaiting administrator confirmation.'
-      : 'Pledge recorded — it will be receipted after payment is received and approved.');
+    showToast(
+      submissionData.paymentMode === 'cash'
+        ? lang === 'mr'
+          ? 'रोख देणगी नोंदवली गेली — खजिनदार पडताळणी प्रलंबित आहे.'
+          : 'Cash submission recorded — awaiting administrator confirmation.'
+        : lang === 'mr'
+        ? 'नंतर पैसे द्या नोंद जतन झाली — रक्कम जमा झाल्यानंतर अधिकृत पावती दिली जाईल.'
+        : 'Pay Later record saved — an official receipt will be issued after payment is received.'
+    );
     return created;
   };
 
@@ -1180,10 +1186,10 @@ export default function App() {
       showToast(
         newStatus === 'paid'
           ? lang === 'mr'
-            ? `व्हाउचर #${expense.voucherNumber} रक्कम अदा केली (Marked Paid)!`
+            ? `व्हाउचर #${expense.voucherNumber} रक्कम अदा केली!`
             : `Voucher #${expense.voucherNumber} marked as Paid!`
           : lang === 'mr'
-          ? `व्हाउचर #${expense.voucherNumber} समिती मंजूर (Approved Unpaid)!`
+          ? `व्हाउचर #${expense.voucherNumber} समिती मंजूर!`
           : `Voucher #${expense.voucherNumber} approved (awaiting payment)!`
       );
     } catch (err) {
@@ -1339,9 +1345,10 @@ export default function App() {
           >
             {[
               { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
-              { id: 'donate' as AppTab, mr: 'वर्गणी व सेवा', en: 'Donate Vargani' },
-              { id: 'submitted' as AppTab, mr: 'पावती ट्रॅकिंग', en: 'Track Status' },
-              { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
+              { id: 'donate' as AppTab, mr: 'वर्गणी द्या', en: 'Donate' },
+              { id: 'blank_pavti' as AppTab, mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
+              { id: 'submitted' as AppTab, mr: 'पावती शोधा', en: 'Search Receipt' },
+              { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             ].map((nav) => (
               <button
                 key={nav.id}
@@ -1361,8 +1368,7 @@ export default function App() {
               <summary className="list-none cursor-pointer px-3 py-2 rounded-xl text-xs font-bold text-[#654b3a] hover:bg-[#fff5e6]">{lang === 'mr' ? 'अधिक' : 'More'} <span aria-hidden="true">⌄</span></summary>
               <div className="absolute right-0 top-full mt-3 w-56 rounded-2xl border border-[#eadcca] bg-white p-2 shadow-xl grid gap-1">
                 {[
-                  { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू पावती', en: 'Cash/In-Kind' },
-                  { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
+                  { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
                   { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
                   { id: 'pending_queue' as AppTab, mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
                   { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
@@ -1412,15 +1418,15 @@ export default function App() {
         <div role="navigation" aria-label="Page navigation" className="lg:hidden bg-[#fffaf0] border-t border-[#f0e6d8] px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {[
             { id: 'overview' as AppTab, mr: 'डॅशबोर्ड', en: 'Dashboard' },
-            { id: 'donate' as AppTab, mr: 'वर्गणी द्या (UPI)', en: 'Donate UPI' },
-            { id: 'submitted' as AppTab, mr: 'खाजगी पावती ट्रॅकर', en: 'Status Tracker' },
-            { id: 'blank_pavti' as AppTab, mr: 'रोख/वस्तू व कोरी पावती', en: 'Cash/In-Kind Pavti' },
+            { id: 'donate' as AppTab, mr: 'वर्गणी द्या', en: 'Donate' },
+            { id: 'blank_pavti' as AppTab, mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
+            { id: 'submitted' as AppTab, mr: 'पावती शोधा', en: 'Search Receipt' },
             { id: 'digital_pavti' as AppTab, mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
             { id: 'ledger' as AppTab, mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
-            { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Kharch' },
-            { id: 'pending_queue' as AppTab, mr: 'UPI पडताळणी व येणे', en: 'Verify & Pledges' },
+            { id: 'kharch' as AppTab, mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
+            { id: 'pending_queue' as AppTab, mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
             { id: 'cash_handled' as AppTab, mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
-            { id: 'feedback' as AppTab, mr: 'भाविक अभिप्राय', en: 'Feedback' },
+            { id: 'feedback' as AppTab, mr: 'अभिप्राय', en: 'Feedback' },
           ].map((subNav) => (
             <button
               key={subNav.id}
@@ -1441,16 +1447,16 @@ export default function App() {
 
       <div className="flex flex-1 w-full max-w-[1600px] mx-auto">
         <aside className="no-print hidden lg:flex w-[232px] xl:w-[252px] shrink-0 flex-col self-start sticky top-[76px] min-h-[calc(100vh-76px)] border-r border-[#eadcca] bg-[#fff9ef] px-3 py-6">
-          <div className="px-3 pb-5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#aa704b]">{lang === 'mr' ? 'मंडळ सेवा' : 'Mandal services'}</div>
+          <div className="px-3 pb-5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#aa704b]">{lang === 'mr' ? 'मंडळ सेवा' : 'Mandal Services'}</div>
           <nav aria-label="All pages" className="grid gap-1.5">
             {[
               { id: 'overview' as AppTab, icon: 'home', mr: 'डॅशबोर्ड', en: 'Dashboard' },
-              { id: 'donate' as AppTab, icon: 'qr_code_2', mr: 'वर्गणी द्या', en: 'Donate (UPI / Cash)' },
+              { id: 'donate' as AppTab, icon: 'qr_code_2', mr: 'वर्गणी द्या', en: 'Donate' },
               { id: 'blank_pavti' as AppTab, icon: 'receipt', mr: 'रोख / वस्तू पावती', en: 'Cash / In-Kind Receipt' },
+              { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती शोधा', en: 'Search Receipt' },
               { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt/Records' },
-              { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती स्थिती', en: 'Track Status' },
               { id: 'ledger' as AppTab, icon: 'menu_book', mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
-              { id: 'kharch' as AppTab, icon: 'account_balance_wallet', mr: 'खर्च', en: 'Expenses' },
+              { id: 'kharch' as AppTab, icon: 'account_balance_wallet', mr: 'खर्च व्यवस्थापन', en: 'Expenses' },
               { id: 'pending_queue' as AppTab, icon: 'verified_user', mr: 'पडताळणी व येणे', en: 'Verify & Pledges' },
               { id: 'cash_handled' as AppTab, icon: 'payments', mr: 'रोख संकलक यादी', en: 'Cash Handled List' },
               { id: 'feedback' as AppTab, icon: 'forum', mr: 'अभिप्राय', en: 'Feedback' },
@@ -1553,6 +1559,7 @@ export default function App() {
             submissions={submissions}
             isAdmin={isAdmin}
             onAdminRecordCounterDonation={handleAdminRecordCounterDonation}
+            onSubmitOfflineDonation={handleSubmitOfflineDonation}
             onNavigate={setActiveTab}
             showToast={showToast}
           />
@@ -1686,14 +1693,14 @@ export default function App() {
               onClick={() => setActiveTab('donate')}
               className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#e65100] text-white font-bold cursor-pointer"
             >
-              {lang === 'mr' ? 'वर्गणी द्या (UPI QR)' : 'Donate Vargani (UPI QR)'}
+              {lang === 'mr' ? 'वर्गणी द्या' : 'Donate'}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('submitted')}
               className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-[#e2d9cc] text-[#171c23] font-bold cursor-pointer"
             >
-              {lang === 'mr' ? 'पावती स्थिती तपासा' : 'Track Payment Status'}
+              {lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}
             </button>
           </div>
         </div>
@@ -1705,11 +1712,11 @@ export default function App() {
         className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#efe8dc] grid grid-cols-5 items-center h-16 px-1"
       >
         {[
-          { id: 'overview' as AppTab, icon: 'home', mr: 'मुख्य', en: 'Home' },
+          { id: 'overview' as AppTab, icon: 'home', mr: 'डॅशबोर्ड', en: 'Dashboard' },
           { id: 'donate' as AppTab, icon: 'volunteer_activism', mr: 'वर्गणी द्या', en: 'Donate' },
-          { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'पावती', en: 'Pavti' },
+          { id: 'submitted' as AppTab, icon: 'monitoring', mr: 'पावती शोधा', en: 'Search Receipt' },
+          { id: 'digital_pavti' as AppTab, icon: 'receipt_long', mr: 'जमा पावत्या', en: 'Deposit Receipt' },
           { id: 'ledger' as AppTab, icon: 'account_balance_wallet', mr: 'व्यवहार सारांश', en: 'Transaction Summary' },
-          { id: 'kharch' as AppTab, icon: 'donut_small', mr: 'खर्च', en: 'Kharch' },
         ].map((item) => {
           const active = activeTab === item.id;
           return (
@@ -1744,7 +1751,7 @@ export default function App() {
               <div>
                 <div className="text-xs text-[#ffdeac] font-semibold">
                   {lang === 'mr'
-                    ? 'खाजगी क्लाउड स्टोरेज पुरावा (Admin-Verified Private Cloud Proof)'
+                    ? 'खाजगी क्लाउड स्टोरेज पुरावा'
                     : 'Private Cloud Storage Verification Proof'}
                 </div>
                 <h4 className="font-bold text-sm truncate">{proofModal.title}</h4>
