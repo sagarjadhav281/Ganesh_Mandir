@@ -114,6 +114,17 @@ async function listDocuments(ref: QueryRef) {
   };
 }
 
+const activeSnapshotLoaders = new Set<() => void>();
+function notifySnapshots() {
+  activeSnapshotLoaders.forEach((load) => {
+    try {
+      load();
+    } catch {
+      // Ignore individual listener errors
+    }
+  });
+}
+
 export function onSnapshot(ref: QueryRef, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, options: Record<string, unknown>, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, ...args: any[]) {
@@ -127,9 +138,15 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
       if (!stopped) success?.(value);
     } catch (error) { if (!stopped) failure?.(error); }
   };
+  const triggerLoad = () => { void load(); };
+  activeSnapshotLoaders.add(triggerLoad);
   void load();
   const timer = window.setInterval(load, 5000);
-  return () => { stopped = true; window.clearInterval(timer); };
+  return () => {
+    stopped = true;
+    activeSnapshotLoaders.delete(triggerLoad);
+    window.clearInterval(timer);
+  };
 }
 
 function normalizeTimestamps(value: unknown): unknown {
@@ -145,6 +162,7 @@ export async function setDoc(ref: Ref, data: DocumentData, options?: { merge?: b
   await jsonRequest(`/api/documents/${encodeURIComponent(ref.collection)}/${encodeURIComponent(ref.id || '')}`, {
     method: 'PUT', body: JSON.stringify({ data: normalizeTimestamps(data), merge: Boolean(options?.merge) }),
   });
+  notifySnapshots();
 }
 export async function updateDoc(ref: Ref, data: DocumentData) { return setDoc(ref, data, { merge: true }); }
 
@@ -153,7 +171,10 @@ export function writeBatch(_db: unknown) {
   return {
     set(ref: Ref, data: DocumentData, options?: { merge?: boolean }) { operations.push({ type: 'set', collection: ref.collection, id: ref.id || '', data: normalizeTimestamps(data) as DocumentData, merge: Boolean(options?.merge) }); },
     update(ref: Ref, data: DocumentData) { operations.push({ type: 'update', collection: ref.collection, id: ref.id || '', data: normalizeTimestamps(data) as DocumentData, merge: true }); },
-    async commit() { await jsonRequest('/api/documents/batch', { method: 'POST', body: JSON.stringify({ operations }) }); },
+    async commit() {
+      await jsonRequest('/api/documents/batch', { method: 'POST', body: JSON.stringify({ operations }) });
+      notifySnapshots();
+    },
   };
 }
 

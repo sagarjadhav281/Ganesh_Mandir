@@ -24,6 +24,7 @@ export interface MandalConfig {
   treasurerName: string;
   helplinePhone: string;
   cashCollectors: string;
+  donationPurposes?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
@@ -43,6 +44,7 @@ export interface DonationSubmission {
   address: string;
   phone: string;
   gotra: string;
+  donationPurpose?: string;
   publicDisplayConsent?: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';
   paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind' | 'pledge';
@@ -79,6 +81,7 @@ export interface DonationTracking {
   submissionId: string;
   pavtiNumber: string;
   donorName: string;
+  donationPurpose?: string;
   amount: number;
   allocPooja: number;
   allocPrasad: number;
@@ -140,6 +143,7 @@ export interface PublicDonation {
   address: string;
   phone?: string;
   gotra: string;
+  donationPurpose?: string;
   publicDisplayConsent?: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';
   paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind';
@@ -219,8 +223,12 @@ export interface DevoteeFeedback {
 export const LEGACY_DEFAULT_MANDAL_NAME_MR = 'श्री सार्वजनिक गणेशोत्सव मंडळ';
 export const LEGACY_DEFAULT_MANDAL_NAME_EN = 'Shree Sarvajanik Ganeshotsav Mandal';
 
+export const DEFAULT_DONATION_PURPOSES =
+  'Ganesh Utsav, Granthraj Dnyaneshwari Parayan, Tulsi Vivah, Kakda Aarti';
+
 export const DEFAULT_MANDAL_CONFIG: MandalConfig = {
   cashCollectors: '',
+  donationPurposes: DEFAULT_DONATION_PURPOSES,
   mandalNameMr: 'अखिल साईनाथनगर विकास मित्र मंडळ',
   mandalNameEn: 'Akhil Sainathnager Vikas Mitra Mandal',
   regNumber: 'नोंदणी क्र. प्रशासकीय कक्षात जोडा',
@@ -232,6 +240,55 @@ export const DEFAULT_MANDAL_CONFIG: MandalConfig = {
   helplinePhone: 'प्रशासकीय सेटिंगमध्ये जोडा',
 };
 
+export function parseDonationPurposes(raw?: string): string[] {
+  const source =
+    raw === undefined || raw === null ? DEFAULT_DONATION_PURPOSES : String(raw);
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const part of source.split(/[,，;\n]+/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      list.push(trimmed);
+    }
+  }
+  return list;
+}
+
+export function formatDonationPurposeLabel(purpose: string, lang: Language): string {
+  const clean = (purpose || '').trim();
+  const lower = clean.toLowerCase();
+  if (lower === 'ganesh utsav' || clean === 'गणेश उत्सव') {
+    return lang === 'mr' ? 'गणेश उत्सव' : 'Ganesh Utsav';
+  }
+  if (
+    lower === 'granthraj dnyaneshwari parayan' ||
+    lower === 'granthraj dyaneshvari parayan' ||
+    clean === 'ग्रंथराज ज्ञानेश्वरी पारायण'
+  ) {
+    return lang === 'mr'
+      ? 'ग्रंथराज ज्ञानेश्वरी पारायण'
+      : 'Granthraj Dnyaneshwari Parayan';
+  }
+  if (
+    lower === 'tulsi vivah' ||
+    lower === 'talsi vivah' ||
+    clean === 'तुळशी विवाह'
+  ) {
+    return lang === 'mr' ? 'तुळशी विवाह' : 'Tulsi Vivah';
+  }
+  if (
+    lower === 'kakda aarti' ||
+    lower === 'kakda arti' ||
+    clean === 'काकडा आरती'
+  ) {
+    return lang === 'mr' ? 'काकडा आरती' : 'Kakda Aarti';
+  }
+  return clean;
+}
+
 export function normalizeMandalConfig(raw?: Partial<MandalConfig> | null): MandalConfig {
   const merged: MandalConfig = {
     ...DEFAULT_MANDAL_CONFIG,
@@ -239,9 +296,14 @@ export function normalizeMandalConfig(raw?: Partial<MandalConfig> | null): Manda
   };
   const cleanMr = (merged.mandalNameMr || '').trim();
   const cleanEn = (merged.mandalNameEn || '').trim();
+  const resolvedPurposes =
+    raw && typeof raw.donationPurposes === 'string'
+      ? raw.donationPurposes
+      : DEFAULT_DONATION_PURPOSES;
 
   return {
     ...merged,
+    donationPurposes: resolvedPurposes,
     mandalNameMr:
       !cleanMr || cleanMr === LEGACY_DEFAULT_MANDAL_NAME_MR
         ? DEFAULT_MANDAL_CONFIG.mandalNameMr

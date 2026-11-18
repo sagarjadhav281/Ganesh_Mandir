@@ -206,7 +206,21 @@ export default function App() {
             ? 'ready'
             : 'incomplete'
         );
-        setMandalConfig(normalized);
+        setMandalConfig((prev) => {
+          const same =
+            prev.mandalNameMr === normalized.mandalNameMr &&
+            prev.mandalNameEn === normalized.mandalNameEn &&
+            prev.regNumber === normalized.regNumber &&
+            prev.addressMr === normalized.addressMr &&
+            prev.addressEn === normalized.addressEn &&
+            prev.festivalYear === normalized.festivalYear &&
+            prev.upiId === normalized.upiId &&
+            prev.treasurerName === normalized.treasurerName &&
+            prev.helplinePhone === normalized.helplinePhone &&
+            prev.cashCollectors === normalized.cashCollectors &&
+            prev.donationPurposes === normalized.donationPurposes;
+          return same ? prev : normalized;
+        });
       },
       (err) => {
         setPublicState('settings', describeDataError(err));
@@ -482,6 +496,7 @@ export default function App() {
       submissionId,
       pavtiNumber: pendingRefNo,
       donorName: submissionData.donorName,
+      donationPurpose: submissionData.donationPurpose || '',
       amount: submissionData.amount,
       allocPooja: submissionData.allocPooja,
       allocPrasad: submissionData.allocPrasad,
@@ -1255,21 +1270,41 @@ export default function App() {
   // Handler: Admin updates Mandal Settings
   const handleSaveMandalConfig = async (updated: MandalConfig) => {
     if (!user || !isAdmin) return;
+    const cleanedConfig: MandalConfig = {
+      mandalNameMr: (updated.mandalNameMr || mandalConfig.mandalNameMr || '').trim().slice(0, 160),
+      mandalNameEn: (updated.mandalNameEn || mandalConfig.mandalNameEn || '').trim().slice(0, 160),
+      regNumber: (updated.regNumber || mandalConfig.regNumber || '').trim().slice(0, 60),
+      addressMr: (updated.addressMr || mandalConfig.addressMr || '').trim().slice(0, 200),
+      addressEn: (updated.addressEn || mandalConfig.addressEn || '').trim().slice(0, 200),
+      festivalYear: (updated.festivalYear || mandalConfig.festivalYear || '').trim().slice(0, 20),
+      upiId: (updated.upiId || mandalConfig.upiId || '').trim().slice(0, 100),
+      treasurerName: (updated.treasurerName || mandalConfig.treasurerName || '').trim().slice(0, 100),
+      helplinePhone: (updated.helplinePhone || mandalConfig.helplinePhone || '').trim().slice(0, 30),
+      cashCollectors: String(updated.cashCollectors ?? '')
+        .split(/[,，;\n]+/)
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .join(', ')
+        .slice(0, 500),
+      donationPurposes: String(
+        updated.donationPurposes ?? mandalConfig.donationPurposes ?? ''
+      )
+        .split(/[,，;\n]+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .join(', ')
+        .slice(0, 600),
+    };
     try {
       await setDoc(doc(db, 'mandalConfig', 'main'), {
-        mandalNameMr: updated.mandalNameMr.trim().slice(0, 160),
-        mandalNameEn: updated.mandalNameEn.trim().slice(0, 160),
-        regNumber: updated.regNumber.trim().slice(0, 60),
-        addressMr: updated.addressMr.trim().slice(0, 200),
-        addressEn: updated.addressEn.trim().slice(0, 200),
-        festivalYear: updated.festivalYear.trim().slice(0, 20),
-        upiId: updated.upiId.trim().slice(0, 100),
-        treasurerName: updated.treasurerName.trim().slice(0, 100),
-        helplinePhone: updated.helplinePhone.trim().slice(0, 30),
-        cashCollectors: updated.cashCollectors.split(',').map((name) => name.trim()).filter(Boolean).join(', ').slice(0, 500),
+        ...cleanedConfig,
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
       });
+      setMandalConfig((prev) => ({
+        ...prev,
+        ...cleanedConfig,
+      }));
     } catch (err) {
       handleDatabaseError(err, OperationType.WRITE, 'mandalConfig/main');
     }
@@ -1506,6 +1541,7 @@ export default function App() {
             mandalConfig={mandalConfig}
             initialSeva={plannedSevaFromOverview}
             isAdmin={isAdmin}
+            onSaveMandalConfig={handleSaveMandalConfig}
             onSubmitUpiDonation={handleSubmitUpiDonation}
             onSubmitOfflineDonation={handleSubmitOfflineDonation}
             recentSubmission={recentSubmission}
@@ -1558,6 +1594,7 @@ export default function App() {
             verifiedDonations={verifiedDonations}
             submissions={submissions}
             isAdmin={isAdmin}
+            onSaveMandalConfig={handleSaveMandalConfig}
             onAdminRecordCounterDonation={handleAdminRecordCounterDonation}
             onSubmitOfflineDonation={handleSubmitOfflineDonation}
             onNavigate={setActiveTab}

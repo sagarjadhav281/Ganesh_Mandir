@@ -102,6 +102,7 @@ export interface AuthoritativeSubmissionRecord {
   address: string;
   phone: string;
   gotra: string;
+  donationPurpose?: string;
   publicDisplayConsent: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';
   paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind' | 'pledge';
@@ -718,6 +719,7 @@ export function createApp(options: ServerStateOptions = {}): Express {
         address: sanitizedDonor.address,
         phone: String(authoritativeSub.phone || '').trim().slice(0, 25),
         gotra: sanitizedDonor.gotra,
+        donationPurpose: String(authoritativeSub.donationPurpose || '').trim().slice(0, 120),
         publicDisplayConsent: sanitizedDonor.publicDisplayConsent,
         donationType: authoritativeSub.donationType || 'monetary',
         paymentMode: resolvedPaymentMode,
@@ -878,6 +880,7 @@ export function createApp(options: ServerStateOptions = {}): Express {
         address: String(donation.address || 'Pune').trim().slice(0, 220),
         phone: String(donation.phone || 'N/A-COUNTER').trim().slice(0, 25),
         gotra: String(donation.gotra || '').trim().slice(0, 80),
+        donationPurpose: String(donation.donationPurpose || '').trim().slice(0, 120),
         publicDisplayConsent: Boolean(donation.publicDisplayConsent),
         donationType: isInKind ? 'in_kind' : donation.donationType || 'monetary',
         paymentMode: resolvedCounterMode,
@@ -904,6 +907,7 @@ export function createApp(options: ServerStateOptions = {}): Express {
         address: sanitizedDonor.address,
         phone: String(donation.phone || '').trim().slice(0, 25),
         gotra: sanitizedDonor.gotra,
+        donationPurpose: String(donation.donationPurpose || '').trim().slice(0, 120),
         publicDisplayConsent: sanitizedDonor.publicDisplayConsent,
         donationType: isInKind ? 'in_kind' : donation.donationType || 'monetary',
         paymentMode: isInKind ? 'in_kind' : donation.paymentMode || 'cash',

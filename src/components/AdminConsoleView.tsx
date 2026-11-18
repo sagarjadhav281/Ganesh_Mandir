@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { DEFAULT_MANDAL_CONFIG } from '../types';
+import {
+  DEFAULT_MANDAL_CONFIG,
+  isOfficialUpiConfigured,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
+} from '../types';
 import type { Language, MandalConfig } from '../types';
-import { isOfficialUpiConfigured } from '../types';
 
 interface Props {
   lang: Language;
@@ -15,11 +19,30 @@ interface Props {
 }
 
 function editableSettings(source: MandalConfig): MandalConfig {
-  const value = { ...source };
-  for (const key of ['regNumber', 'addressMr', 'addressEn', 'treasurerName', 'helplinePhone'] as const) {
-    if (value[key] === DEFAULT_MANDAL_CONFIG[key]) value[key] = '';
-  }
-  return value;
+  return {
+    ...DEFAULT_MANDAL_CONFIG,
+    ...source,
+    cashCollectors: String(source?.cashCollectors ?? ''),
+    donationPurposes: String(
+      source?.donationPurposes ?? DEFAULT_MANDAL_CONFIG.donationPurposes ?? ''
+    ),
+  };
+}
+
+function getMandalConfigSignature(source: MandalConfig): string {
+  return JSON.stringify([
+    source.cashCollectors ?? '',
+    source.donationPurposes ?? '',
+    source.mandalNameMr ?? '',
+    source.mandalNameEn ?? '',
+    source.regNumber ?? '',
+    source.addressMr ?? '',
+    source.addressEn ?? '',
+    source.festivalYear ?? '',
+    source.upiId ?? '',
+    source.treasurerName ?? '',
+    source.helplinePhone ?? '',
+  ]);
 }
 
 function loginFailureMessage(error: unknown): string {
@@ -59,11 +82,92 @@ export function AdminConsoleView({
   const [passwordMessage, setPasswordMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [config, setConfig] = useState(() => editableSettings(mandalConfig));
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [newPurposeName, setNewPurposeName] = useState('');
+  const [editingPurposeIdx, setEditingPurposeIdx] = useState<number | null>(null);
+  const [editingPurposeText, setEditingPurposeText] = useState('');
   const [attempts, setAttempts] = useState({ count: 0, since: 0 });
+
+  const configSignature = getMandalConfigSignature(mandalConfig);
 
   useEffect(() => {
     setConfig(editableSettings(mandalConfig));
-  }, [mandalConfig]);
+    setEditingIdx(null);
+    setEditingName('');
+    setEditingPurposeIdx(null);
+    setEditingPurposeText('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configSignature]);
+
+  const parsedCollectorList = String(config.cashCollectors ?? '')
+    .split(/[,，;\n]+/)
+    .map((n) => n.trim())
+    .filter(Boolean);
+
+  const parsedPurposeList = parseDonationPurposes(config.donationPurposes);
+
+  const handleSavePurposesQuick = async (nextPurposesString: string) => {
+    if (busy) return;
+    const normalizedPurposes = parseDonationPurposes(nextPurposesString).join(', ');
+    const nextConfig: MandalConfig = {
+      ...mandalConfig,
+      ...config,
+      donationPurposes: normalizedPurposes,
+    };
+    setConfig(nextConfig);
+    setBusy(true);
+    setMessage('');
+    try {
+      await onSaveMandalConfig(nextConfig);
+      setMessage(
+        lang === 'mr'
+          ? 'देणगीचे उद्दिष्ट / उत्सव पर्याय यशस्वीरित्या अद्ययावत झाले.'
+          : 'Donate For purposes updated successfully.'
+      );
+    } catch {
+      setMessage(
+        lang === 'mr'
+          ? 'देणगीचे उद्दिष्ट पर्याय जतन करता आले नाहीत.'
+          : 'Could not save Donate For purposes.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveCollectorsQuick = async (nextCollectorsString: string) => {
+    if (busy) return;
+    const normalizedCollectors = nextCollectorsString
+      .split(/[,，;\n]+/)
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .join(', ');
+    const nextConfig: MandalConfig = {
+      ...mandalConfig,
+      ...config,
+      cashCollectors: normalizedCollectors,
+    };
+    setConfig(nextConfig);
+    setBusy(true);
+    setMessage('');
+    try {
+      await onSaveMandalConfig(nextConfig);
+      setMessage(
+        lang === 'mr'
+          ? 'रोख संकलकांची नावे यशस्वीरित्या अद्ययावत झाली.'
+          : 'Cash collectors updated successfully.'
+      );
+    } catch {
+      setMessage(
+        lang === 'mr'
+          ? 'रोख संकलकांची नावे जतन करता आली नाहीत.'
+          : 'Could not save cash collectors.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -149,6 +253,7 @@ export function AdminConsoleView({
   };
 
   const fields: Array<[keyof MandalConfig, string, string]> = [
+    ['donationPurposes', 'देणगीचे उद्दिष्ट / उत्सव पर्याय (स्वल्पविरामाने वेगळी करा)', 'Donate For purposes (comma-separated)'],
     ['cashCollectors', 'रोख संकलकांची नावे (स्वल्पविरामाने वेगळी करा)', 'Cash collectors (comma-separated names)'],
     ['mandalNameMr', 'मंडळाचे मराठी नाव', 'Mandal name in Marathi'],
     ['mandalNameEn', 'मंडळाचे इंग्रजी नाव', 'Mandal name in English'],
@@ -313,7 +418,7 @@ export function AdminConsoleView({
             className="bg-white border border-[#eadcca] rounded-2xl p-5 space-y-4 shadow-sm"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (!isOfficialUpiConfigured(config.upiId)) {
+              if (config.upiId.trim() !== '' && !isOfficialUpiConfigured(config.upiId)) {
                 setMessage(
                   lang === 'mr'
                     ? 'वैध अधिकृत बँक UPI ID प्रविष्ट करा.'
@@ -348,17 +453,241 @@ export function AdminConsoleView({
                 : 'Enter only the Mandal’s real official details.'}
             </p>
             {fields.map(([key, mr, en]) => (
-              <label key={key} className="block text-sm font-semibold">
-                {lang === 'mr' ? mr : en}
-                <input
-                  required
-                  value={String(config[key] ?? '')}
-                  onChange={(event) =>
-                    setConfig((previous) => ({ ...previous, [key]: event.target.value }))
-                  }
-                  className="mt-1 block w-full border border-[#d8c7b2] rounded-lg p-3 font-normal"
-                />
-              </label>
+              <div key={key} className="space-y-2">
+                <label className="block text-sm font-semibold">
+                  {lang === 'mr' ? mr : en}
+                  <div className="mt-1 flex flex-col sm:flex-row gap-2">
+                    <input
+                      value={String(config[key] ?? '')}
+                      onChange={(event) =>
+                        setConfig((previous) => ({ ...previous, [key]: event.target.value }))
+                      }
+                      placeholder={
+                        key === 'cashCollectors'
+                          ? lang === 'mr'
+                            ? 'उदा. सागर जाधव, राहुल कुलकर्णी, अमित पाटील'
+                            : 'e.g., Sagar Jadhav, Rahul Kulkarni, Amit Patil'
+                          : key === 'donationPurposes'
+                          ? 'Ganesh Utsav, Granthraj Dnyaneshwari Parayan, Tulsi Vivah, Kakda Aarti'
+                          : undefined
+                      }
+                      className="block w-full border border-[#d8c7b2] rounded-lg p-3 font-normal"
+                    />
+                    {key === 'cashCollectors' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSaveCollectorsQuick(String(config.cashCollectors ?? ''))}
+                        className="shrink-0 rounded-lg bg-[#a43700] hover:bg-[#8a2e00] text-white text-xs font-bold px-4 py-2.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {lang === 'mr' ? 'नावे जतन करा' : 'Save Names'}
+                      </button>
+                    )}
+                    {key === 'donationPurposes' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSavePurposesQuick(String(config.donationPurposes ?? ''))}
+                        className="shrink-0 rounded-lg bg-[#a43700] hover:bg-[#8a2e00] text-white text-xs font-bold px-4 py-2.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {lang === 'mr' ? 'उद्दिष्टे जतन करा' : 'Save Purposes'}
+                      </button>
+                    )}
+                  </div>
+                </label>
+
+                {key === 'donationPurposes' && (
+                  <div className="p-3.5 rounded-xl bg-[#fcfbf7] border border-[#eadcca] space-y-3">
+                    <div className="text-xs font-bold text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'देणगीचे उद्दिष्ट / उत्सव पर्याय व्यवस्थापन (नवीन जोडा, संपादित करा किंवा हटवा):'
+                        : 'Manage Donate For Purposes (Add, Edit, or Delete):'}
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={newPurposeName}
+                        onChange={(e) => setNewPurposeName(e.target.value)}
+                        placeholder={
+                          lang === 'mr'
+                            ? 'नवीन उत्सव / उपक्रमाचे नाव लिहा (उदा. रामनवमी उत्सव)...'
+                            : 'Enter new purpose (e.g., Ram Navami Utsav)...'
+                        }
+                        className="flex-1 border border-[#d8c7b2] rounded-lg px-3 py-2 text-xs bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          const trimmed = newPurposeName.replace(/,/g, ' ').trim();
+                          if (!trimmed) return;
+                          const nextList = parsedPurposeList.includes(trimmed)
+                            ? parsedPurposeList
+                            : [...parsedPurposeList, trimmed];
+                          setNewPurposeName('');
+                          void handleSavePurposesQuick(nextList.join(', '));
+                        }}
+                        className="shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 disabled:opacity-50 cursor-pointer"
+                      >
+                        {lang === 'mr' ? '+ उद्दिष्ट जोडा' : '+ Add Purpose'}
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {parsedPurposeList.map((purposeName, idx) => (
+                        <div
+                          key={`${purposeName}-${idx}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#d8c7b2] text-xs font-semibold text-[#171c23]"
+                        >
+                          {editingPurposeIdx === idx ? (
+                            <>
+                              <input
+                                type="text"
+                                value={editingPurposeText}
+                                onChange={(e) => setEditingPurposeText(e.target.value)}
+                                className="px-2 py-1 rounded border border-[#a43700] text-xs font-normal w-44"
+                              />
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  const trimmed = editingPurposeText.replace(/,/g, ' ').trim();
+                                  if (!trimmed) return;
+                                  const nextList = [...parsedPurposeList];
+                                  nextList[idx] = trimmed;
+                                  setEditingPurposeIdx(null);
+                                  setEditingPurposeText('');
+                                  void handleSavePurposesQuick(nextList.join(', '));
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'जतन करा' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPurposeIdx(null);
+                                  setEditingPurposeText('');
+                                }}
+                                className="px-2 py-1 rounded bg-neutral-200 text-[#171c23] text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'रद्द' : 'Cancel'}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span>{formatDonationPurposeLabel(purposeName, lang)}</span>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setEditingPurposeIdx(idx);
+                                  setEditingPurposeText(purposeName);
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#802a00] text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'संपादित करा' : 'Edit'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy || parsedPurposeList.length <= 1}
+                                onClick={() => {
+                                  const nextList = parsedPurposeList.filter((_, i) => i !== idx);
+                                  void handleSavePurposesQuick(nextList.join(', '));
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#ffdad6]/60 hover:bg-[#ffdad6] text-[#ba1a1a] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'हटवा' : 'Delete'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {key === 'cashCollectors' && parsedCollectorList.length > 0 && (
+                  <div className="p-3 rounded-xl bg-[#fcfbf7] border border-[#eadcca] space-y-2">
+                    <div className="text-xs font-bold text-[#5a4138]">
+                      {lang === 'mr'
+                        ? 'सध्याचे रोख संकलक (संपादित करा किंवा हटवा):'
+                        : 'Current Cash Collectors (Edit or Delete):'}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {parsedCollectorList.map((collectorName, idx) => (
+                        <div
+                          key={`${collectorName}-${idx}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#d8c7b2] text-xs font-semibold text-[#171c23]"
+                        >
+                          {editingIdx === idx ? (
+                            <>
+                              <input
+                                type="text"
+                                value={editingName}
+                                onChange={(e) => setEditingName(e.target.value)}
+                                className="px-2 py-1 rounded border border-[#a43700] text-xs font-normal w-40"
+                              />
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  const trimmed = editingName.replace(/,/g, ' ').trim();
+                                  if (!trimmed) return;
+                                  const nextList = [...parsedCollectorList];
+                                  nextList[idx] = trimmed;
+                                  setEditingIdx(null);
+                                  setEditingName('');
+                                  void handleSaveCollectorsQuick(nextList.join(', '));
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'जतन करा' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingIdx(null);
+                                  setEditingName('');
+                                }}
+                                className="px-2 py-1 rounded bg-neutral-200 text-[#171c23] text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'रद्द' : 'Cancel'}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span>{collectorName}</span>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setEditingIdx(idx);
+                                  setEditingName(collectorName);
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#802a00] text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'संपादित करा' : 'Edit'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  const nextList = parsedCollectorList.filter((_, i) => i !== idx);
+                                  void handleSaveCollectorsQuick(nextList.join(', '));
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#ffdad6]/60 hover:bg-[#ffdad6] text-[#ba1a1a] text-[11px] font-bold cursor-pointer"
+                              >
+                                {lang === 'mr' ? 'हटवा' : 'Delete'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             ))}
             <button
               disabled={busy}

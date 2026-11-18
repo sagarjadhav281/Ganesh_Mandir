@@ -33,7 +33,7 @@ interface CollectorSummaryRow {
 function parseCollectors(raw: string): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const part of (raw || '').split(',')) {
+  for (const part of (raw || '').split(/[,，;\n]+/)) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
@@ -77,10 +77,19 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
   showToast,
 }) => {
   const [newCollectorName, setNewCollectorName] = useState('');
+  const [bulkCollectorsText, setBulkCollectorsText] = useState(
+    () => mandalConfig.cashCollectors || ''
+  );
+  const [editingCollectorOriginal, setEditingCollectorOriginal] = useState<string | null>(null);
+  const [editingCollectorValue, setEditingCollectorValue] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCollectorFilter, setSelectedCollectorFilter] = useState<string>('all');
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  React.useEffect(() => {
+    setBulkCollectorsText(mandalConfig.cashCollectors || '');
+  }, [mandalConfig.cashCollectors]);
 
   const authorizedCollectors = useMemo(
     () => parseCollectors(mandalConfig.cashCollectors),
@@ -263,6 +272,93 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
         lang === 'mr'
           ? 'संकलक जोडताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
           : 'Could not add collector. Please try again.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleEditCollectorSave = async (originalName: string) => {
+    if (!isAdmin || isSaving) return;
+    setErrorMsg('');
+
+    const cleanNewName = editingCollectorValue.replace(/[,，;\n]/g, ' ').trim();
+    if (cleanNewName.length < 2) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया संकलकाचे पूर्ण नाव प्रविष्ट करा (किमान २ अक्षरे).'
+          : 'Please enter a valid collector name (at least 2 characters).'
+      );
+      return;
+    }
+
+    const duplicate = authorizedCollectors.some(
+      (c) =>
+        c.toLowerCase() !== originalName.toLowerCase() &&
+        c.toLowerCase() === cleanNewName.toLowerCase()
+    );
+    if (duplicate) {
+      setErrorMsg(
+        lang === 'mr'
+          ? `"${cleanNewName}" हे नाव आधीपासूनच यादीत समाविष्ट आहे.`
+          : `"${cleanNewName}" is already in the authorized cash collectors list.`
+      );
+      return;
+    }
+
+    const nextCollectors = authorizedCollectors.map((c) =>
+      c.toLowerCase() === originalName.toLowerCase() ? cleanNewName : c
+    );
+
+    setIsSaving(true);
+    try {
+      await onSaveMandalConfig({
+        ...mandalConfig,
+        cashCollectors: nextCollectors.join(', '),
+      });
+      if (selectedCollectorFilter.toLowerCase() === originalName.toLowerCase()) {
+        setSelectedCollectorFilter(cleanNewName);
+      }
+      setEditingCollectorOriginal(null);
+      setEditingCollectorValue('');
+      showToast(
+        lang === 'mr'
+          ? `रोख संकलकाचे नाव "${cleanNewName}" असे अद्ययावत केले गेले!`
+          : `Updated collector name to "${cleanNewName}".`
+      );
+    } catch {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'संकलकाचे नाव संपादित करताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.'
+          : 'Could not update collector name. Please try again.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveBulkCollectors = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || isSaving) return;
+    setErrorMsg('');
+
+    const parsed = parseCollectors(bulkCollectorsText);
+    setIsSaving(true);
+    try {
+      await onSaveMandalConfig({
+        ...mandalConfig,
+        cashCollectors: parsed.join(', '),
+      });
+      showToast(
+        lang === 'mr'
+          ? 'रोख संकलकांची नावे यशस्वीरित्या जतन झाली!'
+          : 'Cash collectors names saved successfully!'
+      );
+    } catch {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'रोख संकलकांची नावे जतन करताना त्रुटी आली.'
+          : 'Could not save cash collectors names.'
       );
     } finally {
       setIsSaving(false);
@@ -454,44 +550,84 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
         </div>
 
         {isAdmin && (
-          <form onSubmit={handleAddCollector} className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1">
-              <label htmlFor="new-cash-collector-input" className="sr-only">
-                {lang === 'mr' ? 'संकलकाचे नाव' : 'Collector Name'}
-              </label>
-              <input
-                id="new-cash-collector-input"
-                type="text"
-                value={newCollectorName}
-                onChange={(e) => {
-                  setNewCollectorName(e.target.value);
-                  if (errorMsg) setErrorMsg('');
-                }}
-                placeholder={
-                  lang === 'mr'
-                    ? 'उदा. श्री. संदीप देशमुख (नवीन रोख संकलकाचे नाव लिहा)'
-                    : 'e.g., Sandeep Deshmukh (Enter authorized collector full name)'
-                }
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] focus:border-[#e65100] focus:outline-none text-sm font-medium"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#a43700] hover:bg-[#8c2d00] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          <div className="space-y-3">
+            <form onSubmit={handleAddCollector} className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1">
+                <label htmlFor="new-cash-collector-input" className="sr-only">
+                  {lang === 'mr' ? 'संकलकाचे नाव' : 'Collector Name'}
+                </label>
+                <input
+                  id="new-cash-collector-input"
+                  type="text"
+                  value={newCollectorName}
+                  onChange={(e) => {
+                    setNewCollectorName(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. श्री. संदीप देशमुख (नवीन रोख संकलकाचे नाव लिहा)'
+                      : 'e.g., Sandeep Deshmukh (Enter authorized collector full name)'
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] focus:border-[#e65100] focus:outline-none text-sm font-medium"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#a43700] hover:bg-[#8c2d00] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">person_add</span>
+                <span>
+                  {isSaving
+                    ? lang === 'mr'
+                      ? 'जतन होत आहे...'
+                      : 'Saving...'
+                    : lang === 'mr'
+                    ? 'संकलक जोडा'
+                    : 'Add Collector'}
+                </span>
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleSaveBulkCollectors}
+              className="p-3.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] space-y-2"
             >
-              <span className="material-symbols-outlined text-[18px]">person_add</span>
-              <span>
-                {isSaving
-                  ? lang === 'mr'
-                    ? 'जतन होत आहे...'
-                    : 'Saving...'
-                  : lang === 'mr'
-                  ? 'संकलक जोडा'
-                  : 'Add Collector'}
-              </span>
-            </button>
-          </form>
+              <label
+                htmlFor="bulk-cash-collectors-input"
+                className="block text-xs font-bold text-[#5a4138]"
+              >
+                {lang === 'mr'
+                  ? 'रोख संकलकांची नावे (स्वल्पविरामाने वेगळी करा)'
+                  : 'Cash collectors (comma-separated names)'}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  id="bulk-cash-collectors-input"
+                  type="text"
+                  value={bulkCollectorsText}
+                  onChange={(e) => {
+                    setBulkCollectorsText(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'उदा. सागर जाधव, राहुल कुलकर्णी, अमित पाटील'
+                      : 'e.g., Sagar Jadhav, Rahul Kulkarni, Amit Patil'
+                  }
+                  className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] focus:border-[#e65100] focus:outline-none text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#55290f] hover:bg-[#3a1b08] disabled:opacity-50 text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {lang === 'mr' ? 'नावे जतन करा' : 'Save Names'}
+                </button>
+              </div>
+            </form>
+          </div>
         )}
 
         {errorMsg && (
@@ -578,74 +714,130 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredCollectorRows.map((row, idx) => (
-                  <tr
-                    key={row.name}
-                    className="hover:bg-[#fffaf0] transition-colors"
-                  >
-                    <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#5a4138]">
-                      {idx + 1}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#171c23]">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedCollectorFilter((prev) =>
-                            prev.toLowerCase() === row.name.toLowerCase() ? 'all' : row.name
-                          )
-                        }
-                        className="text-left hover:text-[#a43700] cursor-pointer"
-                      >
-                        {row.name}
-                      </button>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-[#5a4138]">
-                      {row.isAuthorized
-                        ? lang === 'mr'
-                          ? 'अधिकृत संकलक'
-                          : 'Authorized Collector'
-                        : lang === 'mr'
-                        ? 'मागील / काउंटर नोंद'
-                        : 'Counter / Historical'}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums text-xs font-bold text-[#171c23]">
-                      {row.verifiedCount}
-                      {row.pendingCount > 0 ? ` (+${row.pendingCount})` : ''}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-[#16a34a]">
-                      {formatINR(row.verifiedAmount, lang)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-[#d97706]">
-                      {formatINR(row.pendingAmount, lang)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-extrabold text-[#171c23]">
-                      {formatINR(row.totalAmount, lang)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {row.isAuthorized ? (
-                        isAdmin ? (
+                filteredCollectorRows.map((row, idx) => {
+                  const isEditingThisRow =
+                    editingCollectorOriginal !== null &&
+                    editingCollectorOriginal.toLowerCase() === row.name.toLowerCase();
+                  return (
+                    <tr
+                      key={row.name}
+                      className="hover:bg-[#fffaf0] transition-colors"
+                    >
+                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-[#5a4138]">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-[#171c23]">
+                        {isEditingThisRow ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={editingCollectorValue}
+                              onChange={(e) => setEditingCollectorValue(e.target.value)}
+                              aria-label={
+                                lang === 'mr' ? 'रोख संकलकाचे नाव संपादित करा' : 'Edit collector name'
+                              }
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-[#e65100] text-xs font-bold text-[#171c23] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => void handleEditCollectorSave(row.name)}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {lang === 'mr' ? 'जतन करा' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => {
+                                setEditingCollectorOriginal(null);
+                                setEditingCollectorValue('');
+                              }}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-neutral-200 hover:bg-neutral-300 text-[#171c23] text-xs font-bold cursor-pointer"
+                            >
+                              {lang === 'mr' ? 'रद्द' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
-                            disabled={isSaving}
-                            onClick={() => handleDeleteCollector(row.name)}
-                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#ffdad6]/50 hover:bg-[#ffdad6] text-[#ba1a1a] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                            onClick={() =>
+                              setSelectedCollectorFilter((prev) =>
+                                prev.toLowerCase() === row.name.toLowerCase() ? 'all' : row.name
+                              )
+                            }
+                            className="text-left hover:text-[#a43700] cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[16px]">
-                              delete
-                            </span>
-                            <span>{lang === 'mr' ? 'हटवा' : 'Delete'}</span>
+                            {row.name}
                           </button>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-[#5a4138]">
+                        {row.isAuthorized
+                          ? lang === 'mr'
+                            ? 'अधिकृत संकलक'
+                            : 'Authorized Collector'
+                          : lang === 'mr'
+                          ? 'मागील / काउंटर नोंद'
+                          : 'Counter / Historical'}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums text-xs font-bold text-[#171c23]">
+                        {row.verifiedCount}
+                        {row.pendingCount > 0 ? ` (+${row.pendingCount})` : ''}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-[#16a34a]">
+                        {formatINR(row.verifiedAmount, lang)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-[#d97706]">
+                        {formatINR(row.pendingAmount, lang)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums font-extrabold text-[#171c23]">
+                        {formatINR(row.totalAmount, lang)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {row.isAuthorized ? (
+                          isAdmin ? (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {!isEditingThisRow && (
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => {
+                                    setEditingCollectorOriginal(row.name);
+                                    setEditingCollectorValue(row.name);
+                                  }}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#802a00] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">
+                                    edit
+                                  </span>
+                                  <span>{lang === 'mr' ? 'संपादित करा' : 'Edit'}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={() => handleDeleteCollector(row.name)}
+                                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#ffdad6]/50 hover:bg-[#ffdad6] text-[#ba1a1a] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">
+                                  delete
+                                </span>
+                                <span>{lang === 'mr' ? 'हटवा' : 'Delete'}</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#5a4138]">
+                              {lang === 'mr' ? 'केवळ खजिनदार' : 'Admin only'}
+                            </span>
+                          )
                         ) : (
-                          <span className="text-xs text-[#5a4138]">
-                            {lang === 'mr' ? 'केवळ खजिनदार' : 'Admin only'}
-                          </span>
-                        )
-                      ) : (
-                        <span className="text-xs text-[#5a4138]">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                          <span className="text-xs text-[#5a4138]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

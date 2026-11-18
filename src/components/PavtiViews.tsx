@@ -5,6 +5,8 @@ import {
   PublicDonation,
   DonationSubmission,
   AppTab,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
 } from '../types';
 import {
   formatINR,
@@ -383,6 +385,12 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                       {activePavtiPhone}
                     </div>
                   )}
+                  {activePavti.donationPurpose && (
+                    <div className="text-xs font-bold text-[#a43700]">
+                      {lang === 'mr' ? 'देणगीचे उद्दिष्ट: ' : 'Donate For: '}
+                      {formatDonationPurposeLabel(activePavti.donationPurpose, lang)}
+                    </div>
+                  )}
                 </div>
 
                 {activePavti.miravnukSubType && (
@@ -570,6 +578,7 @@ interface BlankAndCounterProps {
   verifiedDonations: PublicDonation[];
   submissions: DonationSubmission[];
   isAdmin: boolean;
+  onSaveMandalConfig?: (config: MandalConfig) => Promise<void>;
   onAdminRecordCounterDonation: (
     data: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
@@ -592,6 +601,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   verifiedDonations,
   submissions,
   isAdmin,
+  onSaveMandalConfig,
   onAdminRecordCounterDonation,
   onSubmitOfflineDonation,
   onNavigate,
@@ -604,6 +614,48 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [gotra, setGotra] = useState('');
+  const donationPurposes = useMemo(
+    () => parseDonationPurposes(mandalConfig.donationPurposes),
+    [mandalConfig.donationPurposes]
+  );
+  const [donationPurpose, setDonationPurpose] = useState<string>(
+    () => parseDonationPurposes(mandalConfig.donationPurposes)[0] || 'Ganesh Utsav'
+  );
+  const [showManagePurposes, setShowManagePurposes] = useState(false);
+  const [newPurposeInput, setNewPurposeInput] = useState('');
+  const [isSavingPurposes, setIsSavingPurposes] = useState(false);
+
+  React.useEffect(() => {
+    if (donationPurposes.length > 0 && !donationPurposes.includes(donationPurpose)) {
+      setDonationPurpose(donationPurposes[0]);
+    }
+  }, [donationPurposes, donationPurpose]);
+
+  const handleSavePurposesList = async (nextList: string[]) => {
+    if (!onSaveMandalConfig || isSavingPurposes) return;
+    if (nextList.length === 0) {
+      showToast(
+        lang === 'mr'
+          ? 'किमान एक देणगीचे उद्दिष्ट असणे आवश्यक आहे.'
+          : 'At least one Donate For purpose is required.'
+      );
+      return;
+    }
+    setIsSavingPurposes(true);
+    try {
+      await onSaveMandalConfig({
+        ...mandalConfig,
+        donationPurposes: nextList.join(', '),
+      });
+      showToast(
+        lang === 'mr'
+          ? 'देणगीचे उद्दिष्ट यादी अद्ययावत झाली!'
+          : 'Donate For purposes updated!'
+      );
+    } finally {
+      setIsSavingPurposes(false);
+    }
+  };
   const [donationType, setDonationType] = useState<'monetary' | 'in_kind' | 'combined'>(
     'monetary'
   );
@@ -632,8 +684,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 
   const cashCollectors = useMemo(
     () =>
-      mandalConfig.cashCollectors
-        .split(',')
+      (mandalConfig.cashCollectors || '')
+        .split(/[,，;\n]+/)
         .map((name) => name.trim())
         .filter(Boolean),
     [mandalConfig.cashCollectors]
@@ -759,6 +811,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           address: address.trim(),
           phone: phone.trim() || 'N/A-PLEDGE',
           gotra: gotra.trim(),
+          donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
           publicDisplayConsent: true,
           donationType,
           paymentMode: 'pledge',
@@ -807,6 +860,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             address: address.trim(),
             phone: phone.trim() || 'N/A-COUNTER',
             gotra: gotra.trim(),
+            donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
             publicDisplayConsent: true,
             donationType,
             paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
@@ -870,6 +924,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         address: address.trim(),
         phone: phone.trim() || 'N/A-COUNTER',
         gotra: gotra.trim(),
+        donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
         publicDisplayConsent: true,
         donationType,
         paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
@@ -1129,7 +1184,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-bold text-[#5a4138] mb-1">
                   {lang === 'mr' ? 'मोबाईल क्रमांक' : 'Mobile Number'}
                 </label>
@@ -1142,6 +1197,111 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
                 />
               </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="counter-donate-for-purpose"
+                    className="block text-xs font-bold text-[#5a4138]"
+                  >
+                    {lang === 'mr'
+                      ? 'देणगीचे उद्दिष्ट / उत्सव निवडा (Donate For) *'
+                      : 'Donate For *'}
+                  </label>
+                  {isAdmin && onSaveMandalConfig && (
+                    <button
+                      type="button"
+                      onClick={() => setShowManagePurposes((prev) => !prev)}
+                      className="text-[11px] font-bold text-[#a43700] hover:underline cursor-pointer"
+                    >
+                      {showManagePurposes
+                        ? lang === 'mr'
+                          ? 'बंद करा'
+                          : 'Close Manager'
+                        : lang === 'mr'
+                        ? '+ उद्दिष्ट जोडा / हटवा'
+                        : '+ Add / Delete Purpose'}
+                    </button>
+                  )}
+                </div>
+                <select
+                  id="counter-donate-for-purpose"
+                  required
+                  value={donationPurpose}
+                  aria-label={lang === 'mr' ? 'देणगीचे उद्दिष्ट' : 'Donate For'}
+                  onChange={(e) => setDonationPurpose(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-bold text-[#171c23]"
+                >
+                  {donationPurposes.map((purpose) => (
+                    <option key={purpose} value={purpose}>
+                      {formatDonationPurposeLabel(purpose, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isAdmin && onSaveMandalConfig && showManagePurposes && (
+                <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#fff8e1] border border-[#efc982] space-y-2.5">
+                  <div className="text-xs font-bold text-[#802a00]">
+                    {lang === 'mr'
+                      ? 'देणगीचे उद्दिष्ट / उत्सव व्यवस्थापन (जोडा किंवा हटवा):'
+                      : 'Manage Donate For Purposes (Add or Delete):'}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={newPurposeInput}
+                      onChange={(e) => setNewPurposeInput(e.target.value)}
+                      placeholder={
+                        lang === 'mr'
+                          ? 'नवीन उत्सव / उपक्रमाचे नाव लिहा...'
+                          : 'Enter new purpose (e.g., Ganesh Utsav)...'
+                      }
+                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#d8c7b2] text-xs font-medium"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSavingPurposes}
+                      onClick={() => {
+                        const trimmed = newPurposeInput.replace(/,/g, ' ').trim();
+                        if (!trimmed) return;
+                        if (donationPurposes.includes(trimmed)) {
+                          setNewPurposeInput('');
+                          return;
+                        }
+                        const next = [...donationPurposes, trimmed];
+                        setNewPurposeInput('');
+                        setDonationPurpose(trimmed);
+                        void handleSavePurposesList(next);
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#a43700] hover:bg-[#8a2e00] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      {lang === 'mr' ? '+ जोडा' : '+ Add Purpose'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {donationPurposes.map((purpose, idx) => (
+                      <span
+                        key={`${purpose}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#d8c7b2] text-xs font-semibold text-[#171c23]"
+                      >
+                        <span>{formatDonationPurposeLabel(purpose, lang)}</span>
+                        <button
+                          type="button"
+                          disabled={isSavingPurposes || donationPurposes.length <= 1}
+                          onClick={() => {
+                            const next = donationPurposes.filter((_, i) => i !== idx);
+                            void handleSavePurposesList(next);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-[#ffdad6]/70 hover:bg-[#ffdad6] text-[#ba1a1a] text-[10px] font-bold disabled:opacity-40 cursor-pointer"
+                        >
+                          {lang === 'mr' ? 'हटवा' : 'Delete'}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Single-Selection Radio Buttons: Cash Handed to Member vs. Pay Later */}
