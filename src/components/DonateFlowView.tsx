@@ -30,7 +30,16 @@ interface DonateFlowProps {
     cultural: number;
     mandap: number;
     miravnuk: number;
+    miravnukSubType?: string;
   } | null;
+  onSevaAllocationChange?: (seva: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+    miravnukSubType?: string;
+  }) => void;
   isAdmin?: boolean;
   onSaveMandalConfig?: (config: MandalConfig) => Promise<void>;
   onSubmitUpiDonation: (
@@ -99,6 +108,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   lang,
   mandalConfig,
   initialSeva,
+  onSevaAllocationChange,
   isAdmin,
   onSaveMandalConfig,
   onSubmitUpiDonation,
@@ -169,9 +179,25 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   const [allocCultural, setAllocCultural] = useState<number>(initialSeva?.cultural ?? 100);
   const [allocMandap, setAllocMandap] = useState<number>(initialSeva?.mandap ?? 250);
   const [allocMiravnuk, setAllocMiravnuk] = useState<number>(initialSeva?.miravnuk ?? 400);
-  const [miravnukSubType, setMiravnukSubType] = useState<string>(MIRAVNUK_SUB_OPTIONS[0].id);
+  const [miravnukSubType, setMiravnukSubType] = useState<string>(
+    initialSeva?.miravnukSubType || MIRAVNUK_SUB_OPTIONS[0].id
+  );
 
-  // Sync planned Seva if passed from Overview planner
+  const syncSevaToParent = (next: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+    miravnukSubType?: string;
+  }) => {
+    onSevaAllocationChange?.({
+      ...next,
+      miravnukSubType: next.miravnukSubType ?? miravnukSubType,
+    });
+  };
+
+  // Sync planned Seva if passed from Overview planner or Rokh Pavti page
   useEffect(() => {
     if (initialSeva) {
       const nextSum =
@@ -186,6 +212,9 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       setAllocCultural(initialSeva.cultural);
       setAllocMandap(initialSeva.mandap);
       setAllocMiravnuk(initialSeva.miravnuk);
+      if (initialSeva.miravnukSubType) {
+        setMiravnukSubType(initialSeva.miravnukSubType);
+      }
     }
   }, [initialSeva]);
 
@@ -202,6 +231,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
     setAllocCultural(p3);
     setAllocMandap(p4);
     setAllocMiravnuk(p5);
+    syncSevaToParent({ pooja: p1, prasad: p2, cultural: p3, mandap: p4, miravnuk: p5 });
     setErrorMsg(null);
   };
 
@@ -270,6 +300,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
     setAllocCultural(preset.cultural);
     setAllocMandap(preset.mandap);
     setAllocMiravnuk(preset.miravnuk);
+    syncSevaToParent({
+      pooja: preset.pooja,
+      prasad: preset.prasad,
+      cultural: preset.cultural,
+      mandap: preset.mandap,
+      miravnuk: preset.miravnuk,
+    });
     setErrorMsg(null);
   };
 
@@ -975,6 +1012,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                       const nextTotal =
                         nextVal + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
                       setAmount(nextTotal);
+                      syncSevaToParent({
+                        pooja: nextVal,
+                        prasad: allocPrasad,
+                        cultural: allocCultural,
+                        mandap: allocMandap,
+                        miravnuk: allocMiravnuk,
+                      });
                     }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
@@ -1014,6 +1058,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                       const nextTotal =
                         allocPooja + nextVal + allocCultural + allocMandap + allocMiravnuk;
                       setAmount(nextTotal);
+                      syncSevaToParent({
+                        pooja: allocPooja,
+                        prasad: nextVal,
+                        cultural: allocCultural,
+                        mandap: allocMandap,
+                        miravnuk: allocMiravnuk,
+                      });
                     }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
@@ -1053,6 +1104,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                       const nextTotal =
                         allocPooja + allocPrasad + nextVal + allocMandap + allocMiravnuk;
                       setAmount(nextTotal);
+                      syncSevaToParent({
+                        pooja: allocPooja,
+                        prasad: allocPrasad,
+                        cultural: nextVal,
+                        mandap: allocMandap,
+                        miravnuk: allocMiravnuk,
+                      });
                     }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
@@ -1092,6 +1150,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                       const nextTotal =
                         allocPooja + allocPrasad + allocCultural + nextVal + allocMiravnuk;
                       setAmount(nextTotal);
+                      syncSevaToParent({
+                        pooja: allocPooja,
+                        prasad: allocPrasad,
+                        cultural: allocCultural,
+                        mandap: nextVal,
+                        miravnuk: allocMiravnuk,
+                      });
                     }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
@@ -1132,6 +1197,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                         const nextTotal =
                           allocPooja + allocPrasad + allocCultural + allocMandap + nextVal;
                         setAmount(nextTotal);
+                        syncSevaToParent({
+                          pooja: allocPooja,
+                          prasad: allocPrasad,
+                          cultural: allocCultural,
+                          mandap: allocMandap,
+                          miravnuk: nextVal,
+                        });
                       }}
                       className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#ffb300] font-bold text-right tabular-nums text-sm"
                     />
@@ -1147,7 +1219,17 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                         <button
                           key={sub.id}
                           type="button"
-                          onClick={() => setMiravnukSubType(sub.id)}
+                          onClick={() => {
+                            setMiravnukSubType(sub.id);
+                            syncSevaToParent({
+                              pooja: allocPooja,
+                              prasad: allocPrasad,
+                              cultural: allocCultural,
+                              mandap: allocMandap,
+                              miravnuk: allocMiravnuk,
+                              miravnukSubType: sub.id,
+                            });
+                          }}
                           className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                             active
                               ? 'bg-white border-[#e65100] ring-2 ring-[#e65100]/20'

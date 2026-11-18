@@ -572,11 +572,65 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   );
 };
 
+const COUNTER_MIRAVNUK_SUB_OPTIONS = [
+  {
+    id: 'पारंपारिक ढोल-ताशा व ध्वज पथक',
+    mr: 'पारंपारिक ढोल-ताशा व ध्वज पथक',
+    en: 'Traditional Dhol-Tasha & Dhwaj Pathak',
+    tagMr: 'सर्वात लोकप्रिय सेवा',
+    tagEn: 'Most Popular Seva',
+  },
+  {
+    id: 'पुष्पवृष्टी रथ व तोफ सोहळा',
+    mr: 'पुष्पवृष्टी रथ व तोफ सोहळा',
+    en: 'Floral Chariot & Cannon Shower',
+    tagMr: 'विशेष आकर्षण',
+    tagEn: 'Special Attraction',
+  },
+  {
+    id: 'पारंपारिक बँड पथक व लेझीम',
+    mr: 'पारंपारिक बँड पथक व लेझीम',
+    en: 'Traditional Brass Band & Lezim',
+    tagMr: 'पारंपारिक',
+    tagEn: 'Traditional',
+  },
+  {
+    id: 'मिरवणूक प्रसाद व पाणी वाटप',
+    mr: 'मिरवणूक प्रसाद व पाणी वाटप',
+    en: 'Procession Prasad & Water Seva',
+    tagMr: 'भक्त सेवा',
+    tagEn: 'Devotee Refreshment',
+  },
+];
+
+const COUNTER_QUICK_AMOUNT_PRESETS = [
+  { total: 501, pooja: 101, prasad: 150, cultural: 50, mandap: 100, miravnuk: 100 },
+  { total: 1101, pooja: 251, prasad: 350, cultural: 100, mandap: 200, miravnuk: 200 },
+  { total: 2101, pooja: 501, prasad: 600, cultural: 200, mandap: 400, miravnuk: 400 },
+  { total: 5001, pooja: 1101, prasad: 1500, cultural: 400, mandap: 1000, miravnuk: 1000 },
+];
+
 interface BlankAndCounterProps {
   lang: Language;
   mandalConfig: MandalConfig;
   verifiedDonations: PublicDonation[];
   submissions: DonationSubmission[];
+  initialSeva?: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+    miravnukSubType?: string;
+  } | null;
+  onSevaAllocationChange?: (seva: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+    miravnukSubType?: string;
+  }) => void;
   isAdmin: boolean;
   onSaveMandalConfig?: (config: MandalConfig) => Promise<void>;
   onAdminRecordCounterDonation: (
@@ -600,6 +654,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   mandalConfig,
   verifiedDonations,
   submissions,
+  initialSeva,
+  onSevaAllocationChange,
   isAdmin,
   onSaveMandalConfig,
   onAdminRecordCounterDonation,
@@ -665,12 +721,22 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   >('');
   const [cashHandedToMember, setCashHandedToMember] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [amount, setAmount] = useState<number>(1001);
-  const [allocPooja, setAllocPooja] = useState<number>(251);
-  const [allocPrasad, setAllocPrasad] = useState<number>(350);
-  const [allocCultural, setAllocCultural] = useState<number>(100);
-  const [allocMandap, setAllocMandap] = useState<number>(150);
-  const [allocMiravnuk, setAllocMiravnuk] = useState<number>(150);
+  const initialTotalAmount = initialSeva
+    ? initialSeva.pooja +
+      initialSeva.prasad +
+      initialSeva.cultural +
+      initialSeva.mandap +
+      initialSeva.miravnuk
+    : 1502;
+  const [amount, setAmount] = useState<number>(initialTotalAmount);
+  const [allocPooja, setAllocPooja] = useState<number>(initialSeva?.pooja ?? 251);
+  const [allocPrasad, setAllocPrasad] = useState<number>(initialSeva?.prasad ?? 501);
+  const [allocCultural, setAllocCultural] = useState<number>(initialSeva?.cultural ?? 100);
+  const [allocMandap, setAllocMandap] = useState<number>(initialSeva?.mandap ?? 250);
+  const [allocMiravnuk, setAllocMiravnuk] = useState<number>(initialSeva?.miravnuk ?? 400);
+  const [miravnukSubType, setMiravnukSubType] = useState<string>(
+    initialSeva?.miravnukSubType || COUNTER_MIRAVNUK_SUB_OPTIONS[0].id
+  );
   const [inKindItemName, setInKindItemName] = useState('');
   const [inKindQuantity, setInKindQuantity] = useState('');
   const [inKindEstimatedValue, setInKindEstimatedValue] = useState<number>(0);
@@ -679,6 +745,40 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   >('grains');
   const [chequeRef, setChequeRef] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  const syncSevaToParent = (next: {
+    pooja: number;
+    prasad: number;
+    cultural: number;
+    mandap: number;
+    miravnuk: number;
+    miravnukSubType?: string;
+  }) => {
+    onSevaAllocationChange?.({
+      ...next,
+      miravnukSubType: next.miravnukSubType ?? miravnukSubType,
+    });
+  };
+
+  React.useEffect(() => {
+    if (initialSeva) {
+      const nextSum =
+        initialSeva.pooja +
+        initialSeva.prasad +
+        initialSeva.cultural +
+        initialSeva.mandap +
+        initialSeva.miravnuk;
+      setAmount(nextSum);
+      setAllocPooja(initialSeva.pooja);
+      setAllocPrasad(initialSeva.prasad);
+      setAllocCultural(initialSeva.cultural);
+      setAllocMandap(initialSeva.mandap);
+      setAllocMiravnuk(initialSeva.miravnuk);
+      if (initialSeva.miravnukSubType) {
+        setMiravnukSubType(initialSeva.miravnukSubType);
+      }
+    }
+  }, [initialSeva]);
 
   const payLater = receiptPaymentOption === 'pay_later';
 
@@ -715,6 +815,23 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
     setAllocCultural(p3);
     setAllocMandap(p4);
     setAllocMiravnuk(p5);
+    syncSevaToParent({ pooja: p1, prasad: p2, cultural: p3, mandap: p4, miravnuk: p5 });
+  };
+
+  const applyCounterPreset = (preset: (typeof COUNTER_QUICK_AMOUNT_PRESETS)[0]) => {
+    setAmount(preset.total);
+    setAllocPooja(preset.pooja);
+    setAllocPrasad(preset.prasad);
+    setAllocCultural(preset.cultural);
+    setAllocMandap(preset.mandap);
+    setAllocMiravnuk(preset.miravnuk);
+    syncSevaToParent({
+      pooja: preset.pooja,
+      prasad: preset.prasad,
+      cultural: preset.cultural,
+      mandap: preset.mandap,
+      miravnuk: preset.miravnuk,
+    });
   };
 
   const handleSaveCounterEntry = async (e: React.FormEvent) => {
@@ -821,7 +938,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
           allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
           allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
-          miravnukSubType: '',
+          miravnukSubType:
+            donationType !== 'in_kind' && allocMiravnuk > 0 ? miravnukSubType : '',
           inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
           inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
           inKindEstimatedValue:
@@ -870,7 +988,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
             allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
             allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
-            miravnukSubType: '',
+            miravnukSubType:
+              donationType !== 'in_kind' && allocMiravnuk > 0 ? miravnukSubType : '',
             inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
             inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
             inKindEstimatedValue:
@@ -934,7 +1053,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         allocCultural: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocCultural,
         allocMandap: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMandap,
         allocMiravnuk: donationType === 'in_kind' || customAllocSum <= 0 ? 0 : allocMiravnuk,
-        miravnukSubType: '',
+        miravnukSubType:
+          donationType !== 'in_kind' && allocMiravnuk > 0 ? miravnukSubType : '',
         inKindItemName: donationType === 'monetary' ? '' : inKindItemName.trim(),
         inKindQuantity: donationType === 'monetary' ? '' : inKindQuantity.trim(),
         inKindEstimatedValue:
@@ -1436,124 +1556,372 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               </div>
             </div>
 
-            {/* Monetary Section */}
+            {/* Monetary & Synchronized 100% Devotee Choice 5-Category Seva Allocation Section */}
             {donationType !== 'in_kind' && (
-              <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#efe8dc] shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#efe8dc] pb-3">
                   <div>
-                    <label
-                      htmlFor="counter-monetary-amount"
-                      className="block text-xs font-bold text-[#5a4138] mb-1"
-                    >
-                      {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
-                    </label>
-                    <input
-                      id="counter-monetary-amount"
-                      type="number"
-                      min={1}
-                      required
-                      value={amount}
-                      onChange={(e) => handleMonetaryTotalChange(Number(e.target.value) || 0)}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                      {lang === 'mr' ? 'स्वीकृती माध्यम' : 'Payment Mode'}
-                    </label>
-                    <select
-                      value={paymentMode}
-                      onChange={(e) =>
-                        setPaymentMode(e.target.value as 'cash' | 'cheque')
-                      }
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
-                    >
-                      <option value="cash">
-                        {lang === 'mr' ? 'रोख' : 'Counter Cash'}
-                      </option>
-                    </select>
-                  </div>
-
-                  {paymentMode === 'cheque' && (
-                    <div>
-                      <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                        {lang === 'mr' ? 'धनादेश क्र. व बँक' : 'Cheque No. & Bank'}
-                      </label>
-                      <input
-                        type="text"
-                        value={chequeRef}
-                        onChange={(e) => setChequeRef(e.target.value)}
-                        placeholder={lang === 'mr' ? 'उदा. SBI धनादेश #441209' : 'e.g., SBI Chq #441209'}
-                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
-                      />
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[#a43700]">tune</span>
+                      <h2 className="text-base font-extrabold text-[#171c23]">
+                        {lang === 'mr'
+                          ? '१००% आपल्या पसंतीचे सेवा निधी वर्गीकरण'
+                          : '100% Devotee Choice Custom Seva Allocation'}
+                      </h2>
                     </div>
-                  )}
+                    <p className="text-xs text-[#5a4138] mt-0.5">
+                      {lang === 'mr'
+                        ? 'कोणत्याही सेवेत ₹० किंवा आपल्या इच्छेनुसार रक्कम भरा — खालील झटपट पर्याय देखील निवडू शकता'
+                        : 'Allocate any amount (even ₹0) per Seva category or pick a quick preset below'}
+                    </p>
+                  </div>
+
+                  {/* Quick Preset Buttons */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {COUNTER_QUICK_AMOUNT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.total}
+                        type="button"
+                        onClick={() => applyCounterPreset(preset)}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          amount === preset.total
+                            ? 'bg-[#e65100] text-white shadow-2xs'
+                            : 'bg-[#f8f5ee] hover:bg-[#ffdbcf] text-[#802a00]'
+                        }`}
+                      >
+                        ₹{preset.total}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Custom 5-Category Seva Allocation for Counter Receipt */}
-                <div className="pt-2 border-t border-[#e4d8c5]">
-                  <div className="text-xs font-bold text-[#802a00] mb-2">
-                    {lang === 'mr'
-                      ? 'पावतीवरील ५ सेवा निधी वर्गीकरण:'
-                      : '5-Category Seva Allocation for Counter Pavti:'}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                    {[
-                      {
-                        labelMr: 'पूजा व आरती',
-                        labelEn: 'Pooja',
-                        val: allocPooja,
-                        setter: setAllocPooja,
-                      },
-                      {
-                        labelMr: 'महाप्रसाद',
-                        labelEn: 'Prasad',
-                        val: allocPrasad,
-                        setter: setAllocPrasad,
-                      },
-                      {
-                        labelMr: 'सांस्कृतिक',
-                        labelEn: 'Cultural',
-                        val: allocCultural,
-                        setter: setAllocCultural,
-                      },
-                      {
-                        labelMr: 'मंडप/रोषणाई',
-                        labelEn: 'Mandap',
-                        val: allocMandap,
-                        setter: setAllocMandap,
-                      },
-                      {
-                        labelMr: 'मिरवणूक',
-                        labelEn: 'Miravnuk',
-                        val: allocMiravnuk,
-                        setter: setAllocMiravnuk,
-                      },
-                    ].map((s) => (
-                      <div key={s.labelEn}>
-                        <label className="block text-[11px] font-bold text-[#5a4138] mb-1">
-                          {lang === 'mr' ? s.labelMr : s.labelEn} (₹)
+                <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label
+                        htmlFor="counter-monetary-amount"
+                        className="block text-xs font-bold text-[#5a4138] mb-1"
+                      >
+                        {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
+                      </label>
+                      <input
+                        id="counter-monetary-amount"
+                        type="number"
+                        min={1}
+                        required
+                        value={amount}
+                        onChange={(e) => handleMonetaryTotalChange(Number(e.target.value) || 0)}
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-sm tabular-nums"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                        {lang === 'mr' ? 'स्वीकृती माध्यम' : 'Payment Mode'}
+                      </label>
+                      <select
+                        value={paymentMode}
+                        onChange={(e) =>
+                          setPaymentMode(e.target.value as 'cash' | 'cheque')
+                        }
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
+                      >
+                        <option value="cash">
+                          {lang === 'mr' ? 'रोख' : 'Counter Cash'}
+                        </option>
+                      </select>
+                    </div>
+
+                    {paymentMode === 'cheque' && (
+                      <div>
+                        <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                          {lang === 'mr' ? 'धनादेश क्र. व बँक' : 'Cheque No. & Bank'}
                         </label>
+                        <input
+                          type="text"
+                          value={chequeRef}
+                          onChange={(e) => setChequeRef(e.target.value)}
+                          placeholder={lang === 'mr' ? 'उदा. SBI धनादेश #441209' : 'e.g., SBI Chq #441209'}
+                          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Detailed 5-Category Seva Cards (Synchronized with Vargani Dya View) */}
+                <div className="space-y-4">
+                  {/* 1. Pooja & Aarti */}
+                  <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#ffdbcf] text-[#a43700] flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined">water_drop</span>
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-[#171c23]">
+                          {lang === 'mr'
+                            ? '१. पूजा व अभिषेक सेवा'
+                            : '1. Pooja & Abhishek Seva'}
+                        </h4>
+                        <p className="text-xs text-[#5a4138]">
+                          {lang === 'mr'
+                            ? 'श्रींची प्राणप्रतिष्ठा, दैनंदिन षोडशोपचार पूजा, दुर्वा व आरती साहित्य'
+                            : 'Pranpratishtha, daily Shodashopchar Pooja, Durva, and Aarti offerings'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={allocPooja}
+                        step="0.01"
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Number(e.target.value) || 0);
+                          setAllocPooja(nextVal);
+                          const nextTotal =
+                            nextVal + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
+                          setAmount(nextTotal);
+                          syncSevaToParent({
+                            pooja: nextVal,
+                            prasad: allocPrasad,
+                            cultural: allocCultural,
+                            mandap: allocMandap,
+                            miravnuk: allocMiravnuk,
+                          });
+                        }}
+                        className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 2. Prasad & Modak */}
+                  <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#ffdeac] text-[#802a00] flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined">bakery_dining</span>
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-[#171c23]">
+                          {lang === 'mr'
+                            ? '२. प्रसाद व मोदक नैवेद्य'
+                            : '2. Prasad & Modak Naivedya (Mahaprasad)'}
+                        </h4>
+                        <p className="text-xs text-[#5a4138]">
+                          {lang === 'mr'
+                            ? 'उकडीचे मोदक नैवेद्य, पंचखाद्य आणि १० दिवस सर्व भक्तांसाठी महाप्रसाद अन्नदान'
+                            : 'Daily Modak Naivedya and 10-day community Mahaprasad Annadan'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={allocPrasad}
+                        step="0.01"
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Number(e.target.value) || 0);
+                          setAllocPrasad(nextVal);
+                          const nextTotal =
+                            allocPooja + nextVal + allocCultural + allocMandap + allocMiravnuk;
+                          setAmount(nextTotal);
+                          syncSevaToParent({
+                            pooja: allocPooja,
+                            prasad: nextVal,
+                            cultural: allocCultural,
+                            mandap: allocMandap,
+                            miravnuk: allocMiravnuk,
+                          });
+                        }}
+                        className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 3. Cultural & Social */}
+                  <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined">theater_comedy</span>
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-[#171c23]">
+                          {lang === 'mr'
+                            ? '३. सांस्कृतिक कार्यक्रम व स्पर्धा'
+                            : '3. Cultural Programs & Youth Competitions'}
+                        </h4>
+                        <p className="text-xs text-[#5a4138]">
+                          {lang === 'mr'
+                            ? 'लहान मुलांच्या गुणदर्शन स्पर्धा, भजन संध्या, रक्तदान शिबिर व शैक्षणिक मदत'
+                            : 'Children talent shows, Bhajan Sandhya, blood donation camp & social aid'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={allocCultural}
+                        step="0.01"
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Number(e.target.value) || 0);
+                          setAllocCultural(nextVal);
+                          const nextTotal =
+                            allocPooja + allocPrasad + nextVal + allocMandap + allocMiravnuk;
+                          setAmount(nextTotal);
+                          syncSevaToParent({
+                            pooja: allocPooja,
+                            prasad: allocPrasad,
+                            cultural: nextVal,
+                            mandap: allocMandap,
+                            miravnuk: allocMiravnuk,
+                          });
+                        }}
+                        className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 4. Mandap & Lighting */}
+                  <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined">lightbulb</span>
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-[#171c23]">
+                          {lang === 'mr'
+                            ? '४. देखावा व मंडप रोषणाई'
+                            : '4. Mandap & Floral Illumination'}
+                        </h4>
+                        <p className="text-xs text-[#5a4138]">
+                          {lang === 'mr'
+                            ? 'ऐतिहासिक/पौराणिक देखावा, मंडप उभारणी, फुलांची आरास व विद्युत रोषणाई'
+                            : 'Thematic spiritual decor, Mandap pandal, floral arches & lighting'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold text-[#5a4138]">₹</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={allocMandap}
+                        step="0.01"
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Number(e.target.value) || 0);
+                          setAllocMandap(nextVal);
+                          const nextTotal =
+                            allocPooja + allocPrasad + allocCultural + nextVal + allocMiravnuk;
+                          setAmount(nextTotal);
+                          syncSevaToParent({
+                            pooja: allocPooja,
+                            prasad: allocPrasad,
+                            cultural: allocCultural,
+                            mandap: nextVal,
+                            miravnuk: allocMiravnuk,
+                          });
+                        }}
+                        className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 5. Visarjan Miravnuk + Sub-Selection Radio Cards */}
+                  <div className="p-4 rounded-2xl bg-[#fff8e1]/70 border-2 border-[#ffb300]/50 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#feb300] text-[#281900] flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined">music_note</span>
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-[#171c23]">
+                            {lang === 'mr'
+                              ? '५. आगमन व विसर्जन मिरवणूक सोहळा'
+                              : '5. Aagman & Visarjan Miravnuk Procession'}
+                          </h4>
+                          <p className="text-xs text-[#5a4138]">
+                            {lang === 'mr'
+                              ? 'आपल्या पसंतीची मिरवणूक सेवा खाली निवडा (ढोल-ताशा, पुष्पवृष्टी रथ, बँड पथक)'
+                              : 'Select your preferred Miravnuk sub-seva below (Dhol-Tasha, Floral Chariot, Band)'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-sm font-bold text-[#5a4138]">₹</span>
                         <input
                           type="number"
                           min={0}
-                          value={s.val}
+                          value={allocMiravnuk}
+                          step="0.01"
                           onChange={(e) => {
                             const nextVal = Math.max(0, Number(e.target.value) || 0);
-                            s.setter(nextVal);
+                            setAllocMiravnuk(nextVal);
                             const nextTotal =
-                              (s.labelEn === 'Pooja' ? nextVal : allocPooja) +
-                              (s.labelEn === 'Prasad' ? nextVal : allocPrasad) +
-                              (s.labelEn === 'Cultural' ? nextVal : allocCultural) +
-                              (s.labelEn === 'Mandap' ? nextVal : allocMandap) +
-                              (s.labelEn === 'Miravnuk' ? nextVal : allocMiravnuk);
+                              allocPooja + allocPrasad + allocCultural + allocMandap + nextVal;
                             setAmount(nextTotal);
+                            syncSevaToParent({
+                              pooja: allocPooja,
+                              prasad: allocPrasad,
+                              cultural: allocCultural,
+                              mandap: allocMandap,
+                              miravnuk: nextVal,
+                            });
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#e2d9cc] text-xs font-bold tabular-nums"
+                          className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#ffb300] font-bold text-right tabular-nums text-sm"
                         />
                       </div>
-                    ))}
+                    </div>
+
+                    {allocMiravnuk > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#ffb300]/30">
+                        {COUNTER_MIRAVNUK_SUB_OPTIONS.map((sub) => {
+                          const active = miravnukSubType === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => {
+                                setMiravnukSubType(sub.id);
+                                syncSevaToParent({
+                                  pooja: allocPooja,
+                                  prasad: allocPrasad,
+                                  cultural: allocCultural,
+                                  mandap: allocMandap,
+                                  miravnuk: allocMiravnuk,
+                                  miravnukSubType: sub.id,
+                                });
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-white border-[#e65100] ring-2 ring-[#e65100]/20'
+                                  : 'bg-white/60 border-[#e2d9cc] hover:bg-white'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#171c23]">
+                                  {lang === 'mr' ? sub.mr : sub.en}
+                                </span>
+                                <span
+                                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                    active ? 'border-[#e65100] bg-[#e65100]' : 'border-neutral-400'
+                                  }`}
+                                >
+                                  {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-semibold text-[#a43700] mt-1">
+                                {lang === 'mr' ? sub.tagMr : sub.tagEn}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

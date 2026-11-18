@@ -44,6 +44,14 @@ async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 403 && sessionToken && url.startsWith('/api/documents/')) {
+      sessionToken = '';
+      sessionStorage.removeItem('mandal_admin_session');
+      if (auth.currentUser) {
+        auth.currentUser = null;
+        notifyAuth();
+      }
+    }
     const error = new Error(body.error || `Request failed (${response.status})`) as Error & { code?: string };
     error.code = body.code || (response.status === 403 ? 'permission-denied' : 'network');
     throw error;
@@ -52,8 +60,15 @@ async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 void jsonRequest<{ user: { uid: string; email: string; displayName?: string; authTime?: number } | null }>('/api/auth/me')
-  .then(({ user }) => { auth.currentUser = user ? makeUser(user) : null; notifyAuth(); })
-  .catch(() => { sessionToken = ''; sessionStorage.removeItem('mandal_admin_session'); notifyAuth(); });
+  .then(({ user }) => {
+    if (!user && sessionToken) {
+      sessionToken = '';
+      sessionStorage.removeItem('mandal_admin_session');
+    }
+    auth.currentUser = user ? makeUser(user) : null;
+    notifyAuth();
+  })
+  .catch(() => { sessionToken = ''; sessionStorage.removeItem('mandal_admin_session'); auth.currentUser = null; notifyAuth(); });
 
 export function onIdTokenChanged(_auth: typeof auth, listener: (user: AppUser | null) => void) {
   listeners.add(listener);
@@ -69,6 +84,7 @@ export async function signInWithEmailAndPassword(_auth: typeof auth, email: stri
   sessionStorage.setItem('mandal_admin_session', sessionToken);
   auth.currentUser = makeUser(result.user);
   notifyAuth();
+  notifySnapshots();
   return { user: auth.currentUser };
 }
 
@@ -98,18 +114,19 @@ function snapshot(id: string, data: DocumentData | null) {
 }
 
 export async function getDoc(ref: Ref) {
-  const result = await jsonRequest<{ document: DocumentData | null }>(`/api/documents/${encodeURIComponent(ref.collection)}/${encodeURIComponent(ref.id || '')}`);
-  return snapshot(ref.id || '', result.document);
+  const result = await jsonRequest<{ document?: DocumentData | null }>(`/api/documents/${encodeURIComponent(ref.collection)}/${encodeURIComponent(ref.id || '')}`);
+  return snapshot(ref.id || '', result?.document ?? null);
 }
 
 async function listDocuments(ref: QueryRef) {
   const params = new URLSearchParams();
   if (ref.orderField) params.set('orderBy', ref.orderField);
   if (ref.direction) params.set('direction', ref.direction);
-  const result = await jsonRequest<{ documents: Array<{ id: string; data: DocumentData }> }>(`/api/documents/${encodeURIComponent(ref.collection)}?${params}`);
+  const result = await jsonRequest<{ documents?: Array<{ id: string; data: DocumentData }> }>(`/api/documents/${encodeURIComponent(ref.collection)}?${params}`);
+  const documents = Array.isArray(result?.documents) ? result.documents : [];
   return {
-    docs: result.documents.map((item) => snapshot(item.id, item.data)),
-    empty: result.documents.length === 0,
+    docs: documents.map((item) => snapshot(item.id, item.data)),
+    empty: documents.length === 0,
     metadata: { fromCache: false },
   };
 }
@@ -136,7 +153,15 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
     try {
       const value = ref.kind === 'doc' ? await getDoc(ref) : await listDocuments(ref);
       if (!stopped) success?.(value);
-    } catch (error) { if (!stopped) failure?.(error); }
+    } catch (error) {
+      if (!stopped && failure) {
+        try {
+          failure(error);
+        } catch {
+          // Prevent unhandled promise rejection inside polling loop
+        }
+      }
+    }
   };
   const triggerLoad = () => { void load(); };
   activeSnapshotLoaders.add(triggerLoad);
@@ -179,8 +204,7 @@ export function writeBatch(_db: unknown) {
 }
 
 export enum OperationType { CREATE = 'create', UPDATE = 'update', DELETE = 'delete', LIST = 'list', GET = 'get', WRITE = 'write' }
-export function handleDatabaseError(error: unknown, operationType: OperationType, path: string | null): never {
-  console.error('PostgreSQL API error', { error, operationType, path });
+export function handleDatabaseError(error: unknown, _operationType: OperationType, _path: string | null): never {
   throw error instanceof Error ? error : new Error(String(error));
 }
 

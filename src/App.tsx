@@ -126,7 +126,15 @@ export default function App() {
     cultural: number;
     mandap: number;
     miravnuk: number;
-  } | null>(null);
+    miravnukSubType?: string;
+  } | null>({
+    pooja: 251,
+    prasad: 501,
+    cultural: 100,
+    mandap: 250,
+    miravnuk: 400,
+    miravnukSubType: 'पारंपारिक ढोल-ताशा व ध्वज पथक',
+  });
 
   // Proof inspection modal state (for Admin viewing UPI screenshot or vendor bill from private Cloud Storage)
   const [proofModal, setProofModal] = useState<{
@@ -348,7 +356,9 @@ export default function App() {
         });
       },
       (err) => {
-        handleDatabaseError(err, OperationType.LIST, 'donationSubmissions');
+        if (err?.code === 'permission-denied') {
+          setIsAdmin(false);
+        }
       }
     );
 
@@ -366,7 +376,9 @@ export default function App() {
         setVerifiedUtrs(docs);
       },
       (err) => {
-        handleDatabaseError(err, OperationType.LIST, 'verifiedUtrs');
+        if (err?.code === 'permission-denied') {
+          setIsAdmin(false);
+        }
       }
     );
 
@@ -384,7 +396,9 @@ export default function App() {
         setAuditLogs(docs);
       },
       (err) => {
-        handleDatabaseError(err, OperationType.LIST, 'auditLogs');
+        if (err?.code === 'permission-denied') {
+          setIsAdmin(false);
+        }
       }
     );
 
@@ -398,7 +412,9 @@ export default function App() {
         setFeedbacks(docs);
       },
       (err) => {
-        handleDatabaseError(err, OperationType.LIST, 'feedback');
+        if (err?.code === 'permission-denied') {
+          setIsAdmin(false);
+        }
       }
     );
 
@@ -1540,6 +1556,7 @@ export default function App() {
             lang={lang}
             mandalConfig={mandalConfig}
             initialSeva={plannedSevaFromOverview}
+            onSevaAllocationChange={setPlannedSevaFromOverview}
             isAdmin={isAdmin}
             onSaveMandalConfig={handleSaveMandalConfig}
             onSubmitUpiDonation={handleSubmitUpiDonation}
@@ -1593,6 +1610,8 @@ export default function App() {
             mandalConfig={mandalConfig}
             verifiedDonations={verifiedDonations}
             submissions={submissions}
+            initialSeva={plannedSevaFromOverview}
+            onSevaAllocationChange={setPlannedSevaFromOverview}
             isAdmin={isAdmin}
             onSaveMandalConfig={handleSaveMandalConfig}
             onAdminRecordCounterDonation={handleAdminRecordCounterDonation}
