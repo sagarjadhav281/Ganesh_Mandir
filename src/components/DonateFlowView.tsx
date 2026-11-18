@@ -102,14 +102,21 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   onNavigate,
   showToast,
 }) => {
-  // Devotee Details (Privacy-by-default: publicDisplayConsent defaults to false)
+  // Devotee Details
   const [donorName, setDonorName] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [gotra, setGotra] = useState('');
-  const [publicDisplayConsent, setPublicDisplayConsent] = useState<boolean>(false);
 
   // 5-Part Seva Allocation (100% Devotee Choice)
+  const initialTotalAmount = initialSeva
+    ? initialSeva.pooja +
+      initialSeva.prasad +
+      initialSeva.cultural +
+      initialSeva.mandap +
+      initialSeva.miravnuk
+    : 1502;
+  const [amount, setAmount] = useState<number>(initialTotalAmount);
   const [allocPooja, setAllocPooja] = useState<number>(initialSeva?.pooja ?? 251);
   const [allocPrasad, setAllocPrasad] = useState<number>(initialSeva?.prasad ?? 501);
   const [allocCultural, setAllocCultural] = useState<number>(initialSeva?.cultural ?? 100);
@@ -120,6 +127,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   // Sync planned Seva if passed from Overview planner
   useEffect(() => {
     if (initialSeva) {
+      const nextSum =
+        initialSeva.pooja +
+        initialSeva.prasad +
+        initialSeva.cultural +
+        initialSeva.mandap +
+        initialSeva.miravnuk;
+      setAmount(nextSum);
       setAllocPooja(initialSeva.pooja);
       setAllocPrasad(initialSeva.prasad);
       setAllocCultural(initialSeva.cultural);
@@ -127,6 +141,22 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       setAllocMiravnuk(initialSeva.miravnuk);
     }
   }, [initialSeva]);
+
+  const handleMonetaryTotalChange = (newAmt: number) => {
+    const clean = Math.max(0, Math.round(newAmt));
+    setAmount(clean);
+    const p1 = Math.round(clean * 0.25);
+    const p2 = Math.round(clean * 0.35);
+    const p3 = Math.round(clean * 0.1);
+    const p4 = Math.round(clean * 0.15);
+    const p5 = Math.max(0, clean - (p1 + p2 + p3 + p4));
+    setAllocPooja(p1);
+    setAllocPrasad(p2);
+    setAllocCultural(p3);
+    setAllocMandap(p4);
+    setAllocMiravnuk(p5);
+    setErrorMsg(null);
+  };
 
   // Manual UPI Verification Proof
   const [utrReference, setUtrReference] = useState('');
@@ -177,12 +207,17 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   const isNameValid = donorName.trim().length >= 2;
   const isAddressValid = address.trim().length >= 2;
   const isPhoneValid = cleanPhoneDigits.length >= 10 && cleanPhoneDigits.length <= 13;
-  const isAmountValid = toPaise(totalAmount) !== null &&
-    [allocPooja, allocPrasad, allocCultural, allocMandap, allocMiravnuk].every((value) => toPaise(value, 0) !== null);
+  const isAmountValid =
+    toPaise(amount) !== null &&
+    toPaise(totalAmount) !== null &&
+    [allocPooja, allocPrasad, allocCultural, allocMandap, allocMiravnuk].every(
+      (value) => toPaise(value, 0) !== null
+    );
   const displayAmount = isAmountValid ? formatINR(totalAmount, lang) : lang === 'mr' ? 'रक्कम तपासा' : 'Check amounts';
   const isScreenshotValid = Boolean(screenshotFile);
 
   const applyPreset = (preset: (typeof QUICK_AMOUNT_PRESETS)[0]) => {
+    setAmount(preset.total);
     setAllocPooja(preset.pooja);
     setAllocPrasad(preset.prasad);
     setAllocCultural(preset.cultural);
@@ -427,7 +462,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
         address: address.trim(),
         phone: phone.trim(),
         gotra: gotra.trim(),
-        publicDisplayConsent,
+        publicDisplayConsent: true,
         donationType: 'monetary' as const,
         paymentMode: 'upi_qr' as const,
         amount: totalAmount,
@@ -674,29 +709,6 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                   </p>
                 )}
               </div>
-
-              <div className="sm:col-span-2 pt-1">
-                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={publicDisplayConsent}
-                    onChange={(e) => setPublicDisplayConsent(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#e65100] rounded cursor-pointer"
-                  />
-                  <div className="text-xs text-[#5a4138] leading-relaxed">
-                    <span className="font-bold text-[#171c23]">
-                      {lang === 'mr'
-                        ? 'सार्वजनिक व्यवहार सारांशात माझे नाव दाखवण्यास संमती'
-                        : 'I consent to display my name & locality in the Transaction Summary'}
-                    </span>
-                    <span className="block text-[11px] mt-0.5">
-                      {lang === 'mr'
-                        ? 'डिफॉल्टनुसार गोपनीयतेसाठी तुमचे पूर्ण नाव आणि पत्ता सार्वजनिक यादीत लपवले जाते. केवळ संमती दिल्यासच नाव व परिसर दाखवला जाईल.'
-                        : 'By default, your full name and address are masked in public records to protect your privacy unless you check this box.'}
-                    </span>
-                  </div>
-                </label>
-              </div>
             </div>
           </div>
 
@@ -738,6 +750,44 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
               </div>
             </div>
 
+            {/* Base Monetary Amount Input (Distributes across 5 Seva Categories) */}
+            <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex-1">
+                  <label
+                    htmlFor="donate-monetary-amount"
+                    className="block text-xs font-bold text-[#5a4138] mb-1"
+                  >
+                    {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
+                  </label>
+                  <input
+                    id="donate-monetary-amount"
+                    type="number"
+                    min={1}
+                    required
+                    value={amount}
+                    aria-label={
+                      lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'
+                    }
+                    aria-invalid={attemptedSubmit && !isAmountValid}
+                    onChange={(e) => handleMonetaryTotalChange(Number(e.target.value) || 0)}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border font-bold text-sm tabular-nums focus:outline-none ${
+                      attemptedSubmit && !isAmountValid
+                        ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                        : 'border-[#e2d9cc] focus:border-[#e65100]'
+                    }`}
+                  />
+                  {attemptedSubmit && !isAmountValid && (
+                    <p className="text-[11px] font-bold text-[#ba1a1a] mt-1">
+                      {lang === 'mr'
+                        ? 'कृपया वैध रक्कम प्रविष्ट करा (किमान ₹१).'
+                        : 'Please enter a valid Monetary Amount (at least ₹1).'}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="space-y-4">
               {/* 1. Pooja & Aarti */}
               <div className="p-4 rounded-2xl bg-[#fcfbf7] border border-[#efe8dc] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -766,7 +816,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     value={allocPooja}
                     aria-label={lang === 'mr' ? 'पूजा वाटप रुपये' : 'Pooja allocation in rupees'}
                     step="0.01"
-                    onChange={(e) => setAllocPooja(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      const nextVal = Math.max(0, Number(e.target.value) || 0);
+                      setAllocPooja(nextVal);
+                      const nextTotal =
+                        nextVal + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
+                      setAmount(nextTotal);
+                    }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
                 </div>
@@ -799,7 +855,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     value={allocPrasad}
                     aria-label={lang === 'mr' ? 'प्रसाद वाटप रुपये' : 'Prasad allocation in rupees'}
                     step="0.01"
-                    onChange={(e) => setAllocPrasad(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      const nextVal = Math.max(0, Number(e.target.value) || 0);
+                      setAllocPrasad(nextVal);
+                      const nextTotal =
+                        allocPooja + nextVal + allocCultural + allocMandap + allocMiravnuk;
+                      setAmount(nextTotal);
+                    }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
                 </div>
@@ -832,7 +894,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     value={allocCultural}
                     aria-label={lang === 'mr' ? 'सांस्कृतिक वाटप रुपये' : 'Cultural allocation in rupees'}
                     step="0.01"
-                    onChange={(e) => setAllocCultural(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      const nextVal = Math.max(0, Number(e.target.value) || 0);
+                      setAllocCultural(nextVal);
+                      const nextTotal =
+                        allocPooja + allocPrasad + nextVal + allocMandap + allocMiravnuk;
+                      setAmount(nextTotal);
+                    }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
                 </div>
@@ -865,7 +933,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     value={allocMandap}
                     aria-label={lang === 'mr' ? 'मंडप वाटप रुपये' : 'Mandap allocation in rupees'}
                     step="0.01"
-                    onChange={(e) => setAllocMandap(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      const nextVal = Math.max(0, Number(e.target.value) || 0);
+                      setAllocMandap(nextVal);
+                      const nextTotal =
+                        allocPooja + allocPrasad + allocCultural + nextVal + allocMiravnuk;
+                      setAmount(nextTotal);
+                    }}
                     className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-right tabular-nums text-sm"
                   />
                 </div>
@@ -899,7 +973,13 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                       value={allocMiravnuk}
                       aria-label={lang === 'mr' ? 'मिरवणूक वाटप रुपये' : 'Procession allocation in rupees'}
                       step="0.01"
-                      onChange={(e) => setAllocMiravnuk(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(e) => {
+                        const nextVal = Math.max(0, Number(e.target.value) || 0);
+                        setAllocMiravnuk(nextVal);
+                        const nextTotal =
+                          allocPooja + allocPrasad + allocCultural + allocMandap + nextVal;
+                        setAmount(nextTotal);
+                      }}
                       className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#ffb300] font-bold text-right tabular-nums text-sm"
                     />
                   </div>

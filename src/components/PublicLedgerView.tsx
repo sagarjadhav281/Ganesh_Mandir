@@ -13,7 +13,6 @@ import {
   amountToWords,
   generateQrMatrix,
   maskAddressForPublicLedger,
-  maskDonorNameForPublicLedger,
   getFestivalYearAscii,
 } from '../utils/helpers';
 import {
@@ -68,6 +67,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
   onNavigate,
   showToast,
 }) => {
+  const [quickAmount, setQuickAmount] = useState<number>(1354);
   const [quickCustomSeva, setQuickCustomSeva] = useState({
     pooja: 251,
     prasad: 501,
@@ -75,6 +75,23 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     mandap: 251,
     miravnuk: 251,
   });
+
+  const handleQuickMonetaryChange = (newAmt: number) => {
+    const clean = Math.max(0, Math.round(newAmt));
+    setQuickAmount(clean);
+    const p1 = Math.round(clean * 0.25);
+    const p2 = Math.round(clean * 0.35);
+    const p3 = Math.round(clean * 0.1);
+    const p4 = Math.round(clean * 0.15);
+    const p5 = Math.max(0, clean - (p1 + p2 + p3 + p4));
+    setQuickCustomSeva({
+      pooja: p1,
+      prasad: p2,
+      cultural: p3,
+      mandap: p4,
+      miravnuk: p5,
+    });
+  };
 
   // 1, 2, 3, 8: Real-time Donation Calculations from Verified PostgreSQL Records (/publicDonations)
   const donationMetrics = useMemo(() => {
@@ -971,6 +988,24 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               </div>
             </div>
 
+            <div className="p-3.5 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5]">
+              <label
+                htmlFor="overview-monetary-amount"
+                className="block text-xs font-bold text-[#5a4138] mb-1"
+              >
+                {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
+              </label>
+              <input
+                id="overview-monetary-amount"
+                type="number"
+                min={1}
+                required
+                value={quickAmount}
+                onChange={(e) => handleQuickMonetaryChange(Number(e.target.value) || 0)}
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-white border border-[#e2d9cc] text-sm font-bold tabular-nums"
+              />
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               {[
                 { key: 'pooja' as const, mr: 'पूजा', en: 'Pooja' },
@@ -990,12 +1025,21 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                     type="number"
                     min={0}
                     value={quickCustomSeva[s.key]}
-                    onChange={(e) =>
-                      setQuickCustomSeva({
+                    onChange={(e) => {
+                      const nextVal = Math.max(0, Number(e.target.value) || 0);
+                      const nextSeva = {
                         ...quickCustomSeva,
-                        [s.key]: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
+                        [s.key]: nextVal,
+                      };
+                      setQuickCustomSeva(nextSeva);
+                      setQuickAmount(
+                        nextSeva.pooja +
+                          nextSeva.prasad +
+                          nextSeva.cultural +
+                          nextSeva.mandap +
+                          nextSeva.miravnuk
+                      );
+                    }}
                     className="w-full px-2 py-1 rounded-lg bg-white border border-[#e2d9cc] text-xs font-bold tabular-nums"
                   />
                 </div>
@@ -1073,16 +1117,10 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                     {lang === 'mr' ? 'देणगीदाराचे नाव' : 'Donor Name'}
                   </div>
                   <div className="text-base font-extrabold text-[#171c23]">
-                    {featuredPavti.publicDisplayConsent
-                      ? featuredPavti.donorName
-                      : maskDonorNameForPublicLedger(featuredPavti.donorName)}
+                    {featuredPavti.donorName}
                   </div>
                   <div className="text-xs text-[#5a4138]">
-                    {featuredPavti.publicDisplayConsent
-                      ? maskAddressForPublicLedger(featuredPavti.address)
-                      : lang === 'mr'
-                      ? 'गोपनीय पत्ता (संमतीशिवाय सार्वजनिक नाही)'
-                      : 'Private Address (Consent Protected)'}
+                    {featuredPavti.address}
                   </div>
                 </div>
 
@@ -1208,7 +1246,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
   const [filterType, setFilterType] = useState<'all' | 'monetary' | 'in_kind' | 'combined'>(
     'all'
   );
-  const [privacyMaskEnabled, setPrivacyMaskEnabled] = useState<boolean>(true);
+  const [privacyMaskEnabled, setPrivacyMaskEnabled] = useState<boolean>(false);
 
   const ledgerStats = useMemo(() => {
     const totalMonetary = verifiedDonations.reduce((acc, d) => acc + (d.amount || 0), 0);
@@ -1313,13 +1351,11 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
       'VerifiedBy',
     ];
     const rows = filteredDonations.map((d) => {
-      const safeName = d.publicDisplayConsent
-        ? d.donorName
-        : maskDonorNameForPublicLedger(d.donorName);
-      const safeAddr = d.publicDisplayConsent
+      const safeName = d.donorName;
+      const safeAddr = privacyMaskEnabled
         ? maskAddressForPublicLedger(d.address)
-        : 'Private (Consent Not Provided)';
-      const safeGotra = d.publicDisplayConsent ? d.gotra : '';
+        : d.address;
+      const safeGotra = d.gotra || '';
       return [
         `"${d.pavtiNumber}"`,
         `"${safeName.replace(/"/g, '""')}"`,
@@ -1570,21 +1606,11 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
           {filteredDonations.map((item) => {
             const isInKindOnly = item.donationType === 'in_kind';
             const isCombined = item.donationType === 'combined';
-            const hasConsent = Boolean(item.publicDisplayConsent);
-            const displayName =
-              hasConsent && !privacyMaskEnabled
-                ? item.donorName
-                : hasConsent
-                ? item.donorName
-                : maskDonorNameForPublicLedger(item.donorName);
-            const displayAddress = !hasConsent
-              ? lang === 'mr'
-                ? 'गोपनीय पत्ता (संमती संरक्षित)'
-                : 'Private Address (Consent Protected)'
-              : privacyMaskEnabled
+            const displayName = item.donorName;
+            const displayAddress = privacyMaskEnabled
               ? maskAddressForPublicLedger(item.address)
               : item.address;
-            const displayGotra = hasConsent ? item.gotra : '';
+            const displayGotra = item.gotra;
 
             return (
               <div

@@ -201,20 +201,11 @@ export function sanitizeDonorForPublicLedger(input: {
   gotra: string;
   publicDisplayConsent: boolean;
 } {
-  const consented = input.publicDisplayConsent === true;
-  if (!consented) {
-    return {
-      donorName: maskDonorNameForPublicLedger(input.donorName),
-      address: 'गोपनीय पत्ता (Private — Consent Not Provided)',
-      gotra: '',
-      publicDisplayConsent: false,
-    };
-  }
   return {
     donorName: (input.donorName || '').trim().slice(0, 140),
-    address: maskAddressForPublicLedger(input.address).slice(0, 220),
+    address: (input.address || '').trim().slice(0, 220),
     gotra: (input.gotra || '').trim().slice(0, 80),
-    publicDisplayConsent: true,
+    publicDisplayConsent: input.publicDisplayConsent ?? true,
   };
 }
 

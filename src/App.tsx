@@ -500,7 +500,7 @@ export default function App() {
 
     batch.set(doc(db, 'donationSubmissions', submissionId), {
       ...submissionData,
-      publicDisplayConsent: Boolean(submissionData.publicDisplayConsent),
+      publicDisplayConsent: submissionData.publicDisplayConsent ?? true,
       pavtiNumber: pendingRefNo,
       proofId,
       trackingTokenHash,
@@ -543,7 +543,7 @@ export default function App() {
     try {
       await setDoc(doc(db, 'donationSubmissions', submissionId), {
         ...submissionData,
-        publicDisplayConsent: Boolean(submissionData.publicDisplayConsent),
+        publicDisplayConsent: submissionData.publicDisplayConsent ?? true,
         proofId: '',
         trackingTokenHash: '',
         verifiedBy: '',
@@ -778,7 +778,7 @@ export default function App() {
         address: pledge.address,
         phone: pledge.phone,
         gotra: pledge.gotra,
-        publicDisplayConsent: Boolean(pledge.publicDisplayConsent),
+        publicDisplayConsent: pledge.publicDisplayConsent ?? true,
         donationType: 'monetary',
         paymentMode: resolvedInstallmentMode,
         amount: cleanPaid,

@@ -599,18 +599,19 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
 }) => {
   const [mode, setMode] = useState<'counter_entry' | 'blank_printable'>('counter_entry');
 
-  // Counter form state (privacy-by-default: publicDisplayConsent = false)
+  // Counter form state
   const [donorName, setDonorName] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [gotra, setGotra] = useState('');
-  const [publicDisplayConsent, setPublicDisplayConsent] = useState<boolean>(false);
   const [donationType, setDonationType] = useState<'monetary' | 'in_kind' | 'combined'>(
     'monetary'
   );
   const [paymentMode, setPaymentMode] = useState<'cash' | 'cheque' | 'in_kind'>('cash');
+  const [receiptPaymentOption, setReceiptPaymentOption] = useState<
+    '' | 'cash_handed' | 'pay_later'
+  >('');
   const [cashHandedToMember, setCashHandedToMember] = useState('');
-  const [payLater, setPayLater] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const [amount, setAmount] = useState<number>(1001);
   const [allocPooja, setAllocPooja] = useState<number>(251);
@@ -626,6 +627,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   >('grains');
   const [chequeRef, setChequeRef] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  const payLater = receiptPaymentOption === 'pay_later';
 
   const cashCollectors = useMemo(
     () =>
@@ -683,18 +686,45 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
       return;
     }
 
+    if (!receiptPaymentOption) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया एक पर्याय निवडा: सदस्याला रोख रक्कम दिली किंवा नंतर पैसे द्या.'
+          : 'Please select a payment option: Cash Handed to Member or Pay Later.'
+      );
+      return;
+    }
+
     if (
-      donationType !== 'in_kind' &&
-      !payLater &&
-      paymentMode === 'cash' &&
+      receiptPaymentOption === 'cash_handed' &&
       cashCollectors.length > 0 &&
-      !cashHandedToMember.trim() &&
-      !isAdmin
+      !cashHandedToMember.trim()
     ) {
       showToast(
         lang === 'mr'
-          ? 'कृपया सदस्याला रोख रक्कम दिली हा पर्याय निवडा.'
+          ? 'कृपया सदस्याला रोख रक्कम दिली यामध्ये सदस्य निवडा.'
           : 'Please select a member in Cash Handed to Member.'
+      );
+      return;
+    }
+
+    if (receiptPaymentOption === 'pay_later' && !dueDate.trim()) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया नियोजित पेमेंट तारीख निवडा.'
+          : 'Please select a Planned Payment Date.'
+      );
+      return;
+    }
+
+    const customAllocSum =
+      allocPooja + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
+
+    if (donationType !== 'in_kind' && (amount <= 0 || customAllocSum <= 0)) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया रोख / धनादेश रक्कम (₹) प्रविष्ट करा (किमान ₹१).'
+          : 'Please enter a valid Monetary Amount (at least ₹1).'
       );
       return;
     }
@@ -706,8 +736,6 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         submissions,
         mandalConfig.festivalYear
       );
-      const customAllocSum =
-        allocPooja + allocPrasad + allocCultural + allocMandap + allocMiravnuk;
       // Strictly ensure pure in-kind donations have monetary amount = 0 so they never inflate cash balance
       const finalMonetaryAmount =
         donationType === 'in_kind'
@@ -720,7 +748,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           ? allocPooja
           : finalMonetaryAmount;
 
-      const selectedMember = cashHandedToMember.trim();
+      const selectedMember =
+        receiptPaymentOption === 'cash_handed' ? cashHandedToMember.trim() : '';
 
       if (payLater && onSubmitOfflineDonation) {
         const refNumber = `REQ-${yearAscii}-${String(Date.now()).slice(-6)}`;
@@ -730,7 +759,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           address: address.trim(),
           phone: phone.trim() || 'N/A-PLEDGE',
           gotra: gotra.trim(),
-          publicDisplayConsent,
+          publicDisplayConsent: true,
           donationType,
           paymentMode: 'pledge',
           amount: finalMonetaryAmount,
@@ -747,14 +776,12 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               ? 0
               : Math.max(0, Math.round(inKindEstimatedValue)),
           inKindCategory: donationType === 'monetary' ? 'none' : inKindCategory,
-          utrReference: selectedMember ? `Pay Later - ${selectedMember}` : 'PAY-LATER',
+          utrReference: 'PAY-LATER',
           proofId: '',
           trackingTokenHash: '',
           status: 'pledged_pending',
           dueDate: dueDate || '',
-          adminNote: selectedMember
-            ? `Pay Later — Cash Handed to Member: ${selectedMember}`
-            : 'Pay Later',
+          adminNote: dueDate ? `Pay Later (${dueDate})` : 'Pay Later',
           verifiedBy: '',
         });
 
@@ -762,8 +789,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         setAddress('');
         setPhone('');
         setGotra('');
+        setReceiptPaymentOption('');
         setCashHandedToMember('');
-        setPayLater(false);
         setDueDate('');
         setInKindItemName('');
         setInKindQuantity('');
@@ -780,7 +807,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             address: address.trim(),
             phone: phone.trim() || 'N/A-COUNTER',
             gotra: gotra.trim(),
-            publicDisplayConsent,
+            publicDisplayConsent: true,
             donationType,
             paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
             amount: finalMonetaryAmount,
@@ -819,8 +846,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           setAddress('');
           setPhone('');
           setGotra('');
+          setReceiptPaymentOption('');
           setCashHandedToMember('');
-          setPayLater(false);
           setDueDate('');
           setInKindItemName('');
           setInKindQuantity('');
@@ -843,7 +870,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         address: address.trim(),
         phone: phone.trim() || 'N/A-COUNTER',
         gotra: gotra.trim(),
-        publicDisplayConsent,
+        publicDisplayConsent: true,
         donationType,
         paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
         amount: finalMonetaryAmount,
@@ -887,8 +914,8 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
       setAddress('');
       setPhone('');
       setGotra('');
+      setReceiptPaymentOption('');
       setCashHandedToMember('');
-      setPayLater(false);
       setDueDate('');
       setInKindItemName('');
       setInKindQuantity('');
@@ -1115,94 +1142,133 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#e2d9cc] text-sm"
                 />
               </div>
-
-              <div className="sm:col-span-2">
-                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#f8f5ee] border border-[#e4d8c5] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={publicDisplayConsent}
-                    onChange={(e) => setPublicDisplayConsent(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#e65100] rounded cursor-pointer"
-                  />
-                  <span className="text-xs text-[#5a4138]">
-                    <strong className="text-[#171c23]">
-                      {lang === 'mr'
-                        ? 'सार्वजनिक व्यवहार सारांशात देणगीदाराचे नाव दाखवण्यास संमती दिली आहे'
-                        : 'Donor consented to display name & locality in Transaction Summary'}
-                    </strong>{' '}
-                    {lang === 'mr'
-                      ? '(संमती नसल्यास सार्वजनिक व्यवहार सारांशात नाव व पत्ता गोपनीय राहील)'
-                      : '(Defaults to privacy-safe masked display if unchecked)'}
-                  </span>
-                </label>
-              </div>
             </div>
 
-            {/* Cash Handed to Member & Pay Later Section */}
+            {/* Single-Selection Radio Buttons: Cash Handed to Member vs. Pay Later */}
             <div className="p-4 rounded-2xl bg-[#fff8e1]/70 border border-[#efc982] space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#802a00]">
+                  {lang === 'mr' ? 'पेमेंट पर्याय निवडा *' : 'Select Payment Option *'}
+                </span>
+                <span className="text-[11px] font-bold text-[#a43700]">
+                  {lang === 'mr' ? '* एक पर्याय निवडणे अनिवार्य' : '* Mandatory selection'}
+                </span>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                <div>
-                  <label
-                    htmlFor="cash-handed-to-member"
-                    className="block text-xs font-bold text-[#5a4138] mb-1"
-                  >
-                    {lang === 'mr' ? 'सदस्याला रोख रक्कम दिली' : 'Cash Handed to Member'}
-                  </label>
-                  {cashCollectors.length > 0 ? (
-                    <select
-                      id="cash-handed-to-member"
-                      value={cashHandedToMember}
-                      onChange={(e) => setCashHandedToMember(e.target.value)}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm font-semibold"
-                    >
-                      <option value="">
-                        {lang === 'mr' ? 'सदस्य निवडा' : 'Select Member'}
-                      </option>
-                      {cashCollectors.map((collector) => (
-                        <option key={collector} value={collector}>
-                          {collector}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
+                {/* Option 1: Cash Handed to Member */}
+                <div
+                  className={`p-3.5 rounded-xl border transition-all space-y-3 ${
+                    receiptPaymentOption === 'cash_handed'
+                      ? 'bg-white border-2 border-[#e65100] shadow-2xs'
+                      : 'bg-white/80 border-[#e2d9cc]'
+                  }`}
+                >
+                  <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
-                      id="cash-handed-to-member"
-                      type="text"
-                      value={cashHandedToMember}
-                      onChange={(e) => setCashHandedToMember(e.target.value)}
-                      placeholder={
-                        lang === 'mr'
-                          ? 'उदा. सागर जाधव'
-                          : 'e.g., Sagar Jadhav'
-                      }
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                      type="radio"
+                      name="receiptPaymentOption"
+                      value="cash_handed"
+                      checked={receiptPaymentOption === 'cash_handed'}
+                      onChange={() => {
+                        setReceiptPaymentOption('cash_handed');
+                        setDueDate('');
+                      }}
+                      className="w-4 h-4 accent-[#e65100] cursor-pointer"
                     />
+                    <span className="text-sm font-extrabold text-[#171c23]">
+                      {lang === 'mr'
+                        ? 'सदस्याला रोख रक्कम दिली'
+                        : 'Cash Handed to Member'}
+                    </span>
+                  </label>
+
+                  {receiptPaymentOption === 'cash_handed' && (
+                    <div>
+                      <label
+                        htmlFor="cash-handed-to-member"
+                        className="block text-xs font-bold text-[#5a4138] mb-1"
+                      >
+                        {lang === 'mr' ? 'सदस्याला रोख रक्कम दिली *' : 'Cash Handed to Member *'}
+                      </label>
+                      {cashCollectors.length > 0 ? (
+                        <select
+                          id="cash-handed-to-member"
+                          required
+                          value={cashHandedToMember}
+                          onChange={(e) => setCashHandedToMember(e.target.value)}
+                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-semibold"
+                        >
+                          <option value="">
+                            {lang === 'mr' ? 'सदस्य निवडा' : 'Select Member'}
+                          </option>
+                          {cashCollectors.map((collector) => (
+                            <option key={collector} value={collector}>
+                              {collector}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id="cash-handed-to-member"
+                          type="text"
+                          required
+                          value={cashHandedToMember}
+                          onChange={(e) => setCashHandedToMember(e.target.value)}
+                          placeholder={
+                            lang === 'mr'
+                              ? 'उदा. सागर जाधव'
+                              : 'e.g., Sagar Jadhav'
+                          }
+                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm"
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
 
-                <div className="space-y-3 pt-1 sm:pt-5">
-                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-white border border-[#e2d9cc] cursor-pointer">
+                {/* Option 2: Pay Later and Planned Payment Date */}
+                <div
+                  className={`p-3.5 rounded-xl border transition-all space-y-3 ${
+                    receiptPaymentOption === 'pay_later'
+                      ? 'bg-white border-2 border-[#e65100] shadow-2xs'
+                      : 'bg-white/80 border-[#e2d9cc]'
+                  }`}
+                >
+                  <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
-                      type="checkbox"
-                      checked={payLater}
-                      onChange={(e) => setPayLater(e.target.checked)}
-                      className="w-4 h-4 accent-[#e65100] rounded cursor-pointer"
+                      type="radio"
+                      name="receiptPaymentOption"
+                      value="pay_later"
+                      checked={receiptPaymentOption === 'pay_later'}
+                      onChange={() => {
+                        setReceiptPaymentOption('pay_later');
+                        setCashHandedToMember('');
+                      }}
+                      className="w-4 h-4 accent-[#e65100] cursor-pointer"
                     />
                     <span className="text-sm font-extrabold text-[#171c23]">
                       {lang === 'mr' ? 'नंतर पैसे द्या' : 'Pay Later'}
                     </span>
                   </label>
 
-                  {payLater && (
+                  {receiptPaymentOption === 'pay_later' && (
                     <div>
-                      <label className="block text-xs font-bold text-[#5a4138] mb-1">
-                        {lang === 'mr' ? 'नियोजित पेमेंट तारीख' : 'Planned Payment Date'}
+                      <label
+                        htmlFor="planned-payment-date"
+                        className="block text-xs font-bold text-[#5a4138] mb-1"
+                      >
+                        {lang === 'mr'
+                          ? 'नियोजित पेमेंट तारीख *'
+                          : 'Planned Payment Date *'}
                       </label>
                       <input
+                        id="planned-payment-date"
                         type="date"
+                        required
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] text-sm"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm"
                       />
                     </div>
                   )}
@@ -1215,12 +1281,17 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               <div className="p-4 rounded-2xl bg-[#f8f5ee] border border-[#e4d8c5] space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#5a4138] mb-1">
+                    <label
+                      htmlFor="counter-monetary-amount"
+                      className="block text-xs font-bold text-[#5a4138] mb-1"
+                    >
                       {lang === 'mr' ? 'रोख / धनादेश रक्कम (₹) *' : 'Monetary Amount (₹) *'}
                     </label>
                     <input
+                      id="counter-monetary-amount"
                       type="number"
                       min={1}
+                      required
                       value={amount}
                       onChange={(e) => handleMonetaryTotalChange(Number(e.target.value) || 0)}
                       className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#e2d9cc] font-bold text-sm"
@@ -1317,9 +1388,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
                               (s.labelEn === 'Cultural' ? nextVal : allocCultural) +
                               (s.labelEn === 'Mandap' ? nextVal : allocMandap) +
                               (s.labelEn === 'Miravnuk' ? nextVal : allocMiravnuk);
-                            if (nextTotal > 0) {
-                              setAmount(nextTotal);
-                            }
+                            setAmount(nextTotal);
                           }}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#e2d9cc] text-xs font-bold tabular-nums"
                         />
