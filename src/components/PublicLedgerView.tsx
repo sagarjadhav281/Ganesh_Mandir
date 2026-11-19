@@ -7,6 +7,13 @@ import {
   DonationSubmission,
   QueueMetrics,
   AppTab,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
+  normalizePurposeKey,
+  matchesDonationPurpose,
+  extractRecordYear,
+  matchesYearFilter,
+  resolveQueueMetricsBucket,
 } from '../types';
 import {
   formatINR,
@@ -29,6 +36,11 @@ interface OverviewProps {
   submissions: DonationSubmission[];
   queueMetrics: QueueMetrics;
   pendingCount: number;
+  selectedPurpose?: string;
+  onSelectPurpose?: (purpose: string) => void;
+  selectedYear?: string;
+  onSelectYear?: (year: string) => void;
+  availableYears?: string[];
   isAdmin: boolean;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
   onPlanSevaAndDonate?: (planned: {
@@ -61,6 +73,11 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
   submissions,
   queueMetrics,
   pendingCount,
+  selectedPurpose = 'ALL',
+  onSelectPurpose,
+  selectedYear = 'ALL',
+  onSelectYear,
+  availableYears = [],
   isAdmin,
   onSelectPavtiAndOpen,
   onPlanSevaAndDonate,
@@ -75,6 +92,142 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     mandap: 251,
     miravnuk: 251,
   });
+
+  const donationPurposes = useMemo(
+    () => parseDonationPurposes(mandalConfig.donationPurposes),
+    [mandalConfig.donationPurposes]
+  );
+
+  const fallbackYearAscii = useMemo(
+    () => getFestivalYearAscii(mandalConfig.festivalYear),
+    [mandalConfig.festivalYear]
+  );
+
+  const isSinglePurpose = Boolean(selectedPurpose && selectedPurpose !== 'ALL');
+  const isSingleYear = Boolean(selectedYear && selectedYear !== 'ALL');
+  const activePurposeLabel = isSinglePurpose
+    ? formatDonationPurposeLabel(selectedPurpose, lang)
+    : lang === 'mr'
+    ? 'सर्व उत्सव (एकत्रित)'
+    : 'All Festivals (Combined)';
+  const activeYearLabel = isSingleYear
+    ? selectedYear
+    : lang === 'mr'
+    ? 'सर्व वर्षे'
+    : 'All Years';
+
+  // Scoped datasets filtered strictly by the active Donate For festival AND Year (untagged records -> Ganesh Utsav)
+  const scopedDonations = useMemo(
+    () =>
+      verifiedDonations.filter(
+        (d) =>
+          matchesDonationPurpose(d.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(d, fallbackYearAscii), selectedYear)
+      ),
+    [verifiedDonations, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const scopedExpenses = useMemo(
+    () =>
+      expenses.filter(
+        (e) =>
+          matchesDonationPurpose(e.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(e, fallbackYearAscii), selectedYear)
+      ),
+    [expenses, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const scopedSubmissions = useMemo(
+    () =>
+      submissions.filter(
+        (s) =>
+          matchesDonationPurpose(s.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(s, fallbackYearAscii), selectedYear)
+      ),
+    [submissions, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  // Per-festival breakdown cards for the All Combined Dashboard view (also scoped by selectedYear)
+  const festivalSummaries = useMemo(() => {
+    return donationPurposes.map((purpose) => {
+      const pDonations = verifiedDonations.filter(
+        (d) =>
+          matchesDonationPurpose(d.donationPurpose, purpose) &&
+          matchesYearFilter(extractRecordYear(d, fallbackYearAscii), selectedYear)
+      );
+      const pExpenses = expenses.filter(
+        (e) =>
+          matchesDonationPurpose(e.donationPurpose, purpose) &&
+          matchesYearFilter(extractRecordYear(e, fallbackYearAscii), selectedYear)
+      );
+
+      const verifiedMonetary = pDonations.reduce(
+        (acc, d) => acc + (Number(d.amount) || 0),
+        0
+      );
+      const paidExpenses = pExpenses
+        .filter((e) => e.status === 'paid')
+        .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+      const approvedUnpaidExpenses = pExpenses
+        .filter((e) => e.status === 'approved_unpaid' || e.status === 'approved')
+        .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+      const availableBalance = verifiedMonetary - paidExpenses;
+
+      let pendingUpiAmt = 0;
+      let pendingUpiCnt = 0;
+      let pledgesAmt = 0;
+      let pledgesCnt = 0;
+
+      if (isAdmin && submissions.length > 0) {
+        const pSubs = submissions.filter(
+          (s) =>
+            matchesDonationPurpose(s.donationPurpose, purpose) &&
+            matchesYearFilter(extractRecordYear(s, fallbackYearAscii), selectedYear)
+        );
+        const pPending = pSubs.filter(
+          (s) =>
+            s.status === 'pending_verification' ||
+            s.status === 'clarification_requested'
+        );
+        const pPledges = pSubs.filter(
+          (s) => s.status === 'pledged_pending' || s.status === 'pledged_overdue'
+        );
+        pendingUpiAmt = pPending.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+        pendingUpiCnt = pPending.length;
+        pledgesAmt = pPledges.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+        pledgesCnt = pPledges.length;
+      } else {
+        const bucket = resolveQueueMetricsBucket(queueMetrics, purpose, selectedYear);
+        pendingUpiAmt = bucket.pendingUpiAmount;
+        pendingUpiCnt = bucket.pendingUpiCount;
+        pledgesAmt = bucket.outstandingPledgesAmount;
+        pledgesCnt = bucket.outstandingPledgesCount;
+      }
+
+      return {
+        purpose,
+        label: formatDonationPurposeLabel(purpose, lang),
+        receiptCount: pDonations.length,
+        expenseCount: pExpenses.length,
+        verifiedMonetary,
+        paidExpenses,
+        approvedUnpaidExpenses,
+        availableBalance,
+        yeneTotal: pendingUpiAmt + pledgesAmt,
+        yeneCount: pendingUpiCnt + pledgesCnt,
+      };
+    });
+  }, [
+    donationPurposes,
+    verifiedDonations,
+    expenses,
+    isAdmin,
+    submissions,
+    queueMetrics,
+    selectedYear,
+    fallbackYearAscii,
+    lang,
+  ]);
 
   const handleQuickMonetaryChange = (newAmt: number) => {
     const clean = Math.max(0, Math.round(newAmt));
@@ -93,7 +246,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     });
   };
 
-  // 1, 2, 3, 8: Real-time Donation Calculations from Verified PostgreSQL Records (/publicDonations)
+  // 1, 2, 3, 8: Real-time Donation Calculations from Scoped Verified PostgreSQL Records
   const donationMetrics = useMemo(() => {
     let totalVerifiedMonetary = 0;
     let totalCashCollected = 0;
@@ -110,7 +263,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     let mandapTotal = 0;
     let miravnukTotal = 0;
 
-    verifiedDonations.forEach((d) => {
+    scopedDonations.forEach((d) => {
       const amt = Number(d.amount) || 0;
       if (amt > 0) {
         totalVerifiedMonetary += amt;
@@ -154,15 +307,15 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       mandapTotal,
       miravnukTotal,
     };
-  }, [verifiedDonations]);
+  }, [scopedDonations]);
 
-  // 4. Pending Donations & Outstanding Pledges (from live submissions when admin, or zero-PII queueMetrics when public)
+  // 4. Pending Donations & Outstanding Pledges (Yene = Pay Later Pledges + Pending Verification)
   const pendingAndPledgeMetrics = useMemo(() => {
     if (isAdmin && submissions.length > 0) {
-      const pendingUpiList = submissions.filter(
+      const pendingUpiList = scopedSubmissions.filter(
         (s) => s.status === 'pending_verification' || s.status === 'clarification_requested'
       );
-      const pledgeList = submissions.filter(
+      const pledgeList = scopedSubmissions.filter(
         (s) => s.status === 'pledged_pending' || s.status === 'pledged_overdue'
       );
       const pendingUpiAmount = pendingUpiList.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
@@ -179,20 +332,22 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       };
     }
 
-    const pendingUpiAmount = Number(queueMetrics.pendingUpiAmount) || 0;
-    const pendingUpiCount = Number(queueMetrics.pendingUpiCount) || 0;
-    const outstandingPledgesAmount = Number(queueMetrics.outstandingPledgesAmount) || 0;
-    const outstandingPledgesCount = Number(queueMetrics.outstandingPledgesCount) || 0;
+    const bucket = resolveQueueMetricsBucket(queueMetrics, selectedPurpose, selectedYear);
     return {
-      pendingUpiAmount,
-      pendingUpiCount,
-      outstandingPledgesAmount,
-      outstandingPledgesCount,
-      combinedPendingAndPledges: pendingUpiAmount + outstandingPledgesAmount,
+      pendingUpiAmount: bucket.pendingUpiAmount,
+      pendingUpiCount: bucket.pendingUpiCount,
+      outstandingPledgesAmount: bucket.outstandingPledgesAmount,
+      outstandingPledgesCount: bucket.outstandingPledgesCount,
+      combinedPendingAndPledges:
+        bucket.pendingUpiAmount + bucket.outstandingPledgesAmount,
     };
-  }, [isAdmin, submissions, queueMetrics]);
+  }, [isAdmin, submissions.length, scopedSubmissions, selectedPurpose, selectedYear, queueMetrics]);
 
-  // 5, 6, 7: Paid Expenses, Approved Unpaid Expenses, and Available Monetary Balance
+  const scopedPendingCount =
+    pendingAndPledgeMetrics.pendingUpiCount +
+    pendingAndPledgeMetrics.outstandingPledgesCount;
+
+  // 5, 6, 7: Paid Expenses, Approved Unpaid Expenses, and Available Monetary Balance (Shilak)
   const expenseAndBalanceMetrics = useMemo(() => {
     let totalPaidExpenses = 0;
     let paidExpenseCount = 0;
@@ -201,7 +356,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     let totalPendingApprovalExpenses = 0;
     let pendingApprovalCount = 0;
 
-    expenses.forEach((e) => {
+    scopedExpenses.forEach((e) => {
       const amt = Number(e.amount) || 0;
       if (e.status === 'paid') {
         totalPaidExpenses += amt;
@@ -215,7 +370,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       }
     });
 
-    // Available Monetary Balance = Total Verified Monetary Donations - Total Paid Expenses
+    // Available Monetary Balance (Shilak) = Total Verified Monetary Donations - Total Paid Expenses
     const availableMonetaryBalance =
       donationMetrics.totalVerifiedMonetary - totalPaidExpenses;
 
@@ -233,7 +388,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       availableMonetaryBalance,
       netUnencumberedBalance,
     };
-  }, [expenses, donationMetrics.totalVerifiedMonetary]);
+  }, [scopedExpenses, donationMetrics.totalVerifiedMonetary]);
 
   // Mathematical Reconciliation Check (proves every dashboard total matches the transaction records)
   const reconciliationCheck = useMemo(() => {
@@ -287,6 +442,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
   const handleExportCompleteFinancialCsv = () => {
     const headers = [
       'RecordType',
+      'DonateFor',
       'RefNumber',
       'PartyOrDonorName',
       'CategoryOrMode',
@@ -297,9 +453,10 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       'VerifiedOrRecordedBy',
     ];
 
-    const donationRows = verifiedDonations.map((d) =>
+    const donationRows = scopedDonations.map((d) =>
       [
         'VERIFIED_DONATION',
+        `"${formatDonationPurposeLabel(d.donationPurpose || 'Ganesh Utsav', lang).replace(/"/g, '""')}"`,
         `"${d.pavtiNumber}"`,
         `"${d.donorName.replace(/"/g, '""')}"`,
         `"${d.paymentMode}"`,
@@ -311,9 +468,10 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       ].join(',')
     );
 
-    const expenseRows = expenses.map((e) =>
+    const expenseRows = scopedExpenses.map((e) =>
       [
         'EXPENSE_VOUCHER',
+        `"${formatDonationPurposeLabel(e.donationPurpose || 'Ganesh Utsav', lang).replace(/"/g, '""')}"`,
         `"${e.voucherNumber}"`,
         `"${e.vendorName.replace(/"/g, '""')} (${e.title.replace(/"/g, '""')})"`,
         `"${e.category} / ${e.paymentMode}"`,
@@ -328,7 +486,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     const summaryRows = [
       '',
       'SUMMARY_METRIC,DESCRIPTION,AMOUNT_INR',
-      `1_TOTAL_VERIFIED_DONATIONS,"Monetary Verified (Cash + UPI)",${donationMetrics.totalVerifiedMonetary}`,
+      `1_TOTAL_VERIFIED_DONATIONS,"Monetary Verified (Cash + UPI) - ${activePurposeLabel}",${donationMetrics.totalVerifiedMonetary}`,
       `2_TOTAL_CASH_COLLECTED,"Counter Cash & Cheque Verified",${donationMetrics.totalCashCollected}`,
       `3_TOTAL_VERIFIED_UPI,"Bank Reconciled UPI QR",${donationMetrics.totalVerifiedUpi}`,
       `4_PENDING_AND_PLEDGES,"Unverified UPI (${pendingAndPledgeMetrics.pendingUpiAmount}) + Pledges (${pendingAndPledgeMetrics.outstandingPledgesAmount}) - Excluded from Balance",${pendingAndPledgeMetrics.combinedPendingAndPledges}`,
@@ -338,7 +496,12 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
       `8_IN_KIND_DONATIONS,"${donationMetrics.inKindCount} Material Items (Excluded from Cash Balance)",${donationMetrics.inKindEstimatedTotal}`,
     ];
 
-    const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
+    const yearAscii = isSingleYear
+      ? selectedYear
+      : 'AllYears';
+    const purposeSlug = isSinglePurpose
+      ? `_${selectedPurpose.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+      : '';
     const csvContent =
       '\uFEFF' +
       [headers.join(','), ...donationRows, ...expenseRows, ...summaryRows].join('\n');
@@ -346,19 +509,19 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `SSGM_${yearAscii}_Complete_Financial_Ledger.csv`;
+    link.download = `ASVMM_${yearAscii}${purposeSlug}_Financial_Ledger.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     showToast(
       lang === 'mr'
-        ? 'संपूर्ण आर्थिक व्यवहार सारांश CSV फाईल डाउनलोड झाली!'
-        : 'Complete Transaction Summary CSV downloaded!'
+        ? `${activePurposeLabel} (${activeYearLabel}) — आर्थिक व्यवहार सारांश CSV फाईल डाउनलोड झाली!`
+        : `${activePurposeLabel} (${activeYearLabel}) — Financial Ledger CSV downloaded!`
     );
   };
 
-  const featuredPavti = verifiedDonations[0] || null;
+  const featuredPavti = scopedDonations[0] || null;
   const quickTotal =
     quickCustomSeva.pooja +
     quickCustomSeva.prasad +
@@ -381,17 +544,161 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
     <div className="mandal-overview max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
       <section className="concept-dashboard space-y-5" aria-label={lang === 'mr' ? 'मंडळ डॅशबोर्ड' : 'Mandal dashboard'}>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b86b32]">{lang === 'mr' ? 'गणेशोत्सव ' + mandalConfig.festivalYear : 'Ganesh Utsav ' + mandalConfig.festivalYear}</p><h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-[#382319]">{lang === 'mr' ? 'मंडळ डॅशबोर्डवर स्वागत आहे' : 'Welcome to the Mandal Dashboard'}</h1><p className="mt-1 text-sm text-[#806450]">{lang === 'mr' ? 'नियोजन · संकलन · स्थिती · अहवाल' : 'Plan · Collect · Track · Report'}</p></div>
-          <div className="flex items-center gap-2 rounded-xl border border-[#ecdcc6] bg-white px-3 py-2 text-xs font-bold text-[#88502e]"><span className="material-symbols-outlined text-[17px]">event</span>{mandalConfig.festivalYear}</div>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b86b32]">
+              {activePurposeLabel} • {activeYearLabel}
+            </p>
+            <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-[#382319]">
+              {isSinglePurpose
+                ? lang === 'mr'
+                  ? `${activePurposeLabel} — आर्थिक डॅशबोर्ड`
+                  : `${activePurposeLabel} — Financial Dashboard`
+                : isSingleYear
+                ? lang === 'mr'
+                  ? `वर्ष ${selectedYear} — मंडळ आर्थिक डॅशबोर्ड`
+                  : `Year ${selectedYear} — Mandal Financial Dashboard`
+                : lang === 'mr'
+                ? 'मंडळ डॅशबोर्डवर स्वागत आहे'
+                : 'Welcome to the Mandal Dashboard'}
+            </h1>
+            <p className="mt-1 text-sm text-[#806450]">
+              {isSinglePurpose || isSingleYear
+                ? lang === 'mr'
+                  ? `${activePurposeLabel} (${activeYearLabel}) साठी स्वतंत्र जमा, खर्च, शिल्लक व येणे अचूकपणे मोजले आहे.`
+                  : `Verified collections, expenses, available balance, and receivables calculated strictly for ${activePurposeLabel} (${activeYearLabel}).`
+                : lang === 'mr'
+                ? 'नियोजन · संकलन · स्थिती · अहवाल'
+                : 'Plan · Collect · Track · Report'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(isSinglePurpose || isSingleYear) && (onSelectPurpose || onSelectYear) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPurpose?.('ALL');
+                  onSelectYear?.('ALL');
+                }}
+                className="rounded-xl border border-[#efc982] bg-[#fff8e1] hover:bg-[#ffefc2] px-3 py-2 text-xs font-extrabold text-[#802a00] cursor-pointer"
+              >
+                {lang === 'mr' ? '← सर्व एकत्रित पहा' : '← View All Combined'}
+              </button>
+            )}
+            <label
+              htmlFor="dashboard-year-filter"
+              className="flex items-center gap-1.5 rounded-xl border border-[#ecdcc6] hover:border-[#d85e08] focus-within:border-[#d85e08] bg-white px-3 py-1.5 text-xs font-bold text-[#88502e] shadow-2xs transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[17px] text-[#b86b32]">event</span>
+              <select
+                id="dashboard-year-filter"
+                aria-label={lang === 'mr' ? 'वर्ष निवडा' : 'Select year'}
+                value={selectedYear}
+                onChange={(e) => onSelectYear?.(e.target.value)}
+                className="bg-transparent text-xs font-extrabold text-[#382319] focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL">
+                  {lang === 'mr' ? 'सर्व वर्षे' : 'All Years'}
+                </option>
+                {(availableYears.length > 0 ? availableYears : [fallbackYearAscii]).map((yr) => (
+                  <option key={yr} value={yr}>
+                    {lang === 'mr' ? `वर्ष ${yr}` : yr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
         <div className="concept-summary grid grid-cols-2 lg:grid-cols-4 rounded-2xl border border-[#f0d198] bg-gradient-to-r from-[#fff8e9] via-white to-[#fff5df] shadow-sm overflow-hidden">
           {[
-            { label: lang === 'mr' ? 'उपलब्ध शिल्लक' : 'Current balance', value: expenseAndBalanceMetrics.availableMonetaryBalance, icon: 'account_balance_wallet' },
-            { label: lang === 'mr' ? 'प्रमाणित देणग्या' : 'Verified donations', value: donationMetrics.totalVerifiedMonetary, icon: 'volunteer_activism' },
-            { label: lang === 'mr' ? 'प्रलंबित येणे' : 'Pledges', value: pendingAndPledgeMetrics.outstandingPledgesAmount, icon: 'handshake' },
-            { label: lang === 'mr' ? 'अदा खर्च' : 'Paid expenses', value: expenseAndBalanceMetrics.totalPaidExpenses, icon: 'receipt_long' },
+            { label: lang === 'mr' ? 'उपलब्ध शिल्लक (Shilak)' : 'Available Balance (Shilak)', value: expenseAndBalanceMetrics.availableMonetaryBalance, icon: 'account_balance_wallet' },
+            { label: lang === 'mr' ? 'प्रमाणित जमा (Jama)' : 'Verified Collections', value: donationMetrics.totalVerifiedMonetary, icon: 'volunteer_activism' },
+            { label: lang === 'mr' ? 'एकूण येणे (Yene)' : 'Receivables (Yene)', value: pendingAndPledgeMetrics.combinedPendingAndPledges, icon: 'handshake' },
+            { label: lang === 'mr' ? 'अदा खर्च (Kharch)' : 'Paid Expenses (Kharch)', value: expenseAndBalanceMetrics.totalPaidExpenses, icon: 'receipt_long' },
           ].map((item) => <div key={item.label} className="p-4 sm:p-5 border-r border-b lg:border-b-0 border-[#f2dfc3] last:border-r-0"><div className="flex items-center gap-2 text-[11px] font-bold text-[#87634a]"><span className="material-symbols-outlined text-[19px] text-[#db760a]">{item.icon}</span>{item.label}</div><div className="mt-1 text-lg sm:text-2xl font-extrabold tabular-nums text-[#492515]">{formatINR(item.value, lang)}</div></div>)}
         </div>
+
+        {/* All Combined View: Festival-Wise Financial Breakdown Grid */}
+        {!isSinglePurpose && festivalSummaries.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-[#382319] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[20px] text-[#a43700]">
+                  festival
+                </span>
+                <span>
+                  {lang === 'mr'
+                    ? 'उत्सवानुसार स्वतंत्र डॅशबोर्ड सारांश (जमा · खर्च · शिल्लक · येणे)'
+                    : 'Festival-Wise Dashboard Summary (Collections · Expenses · Balance · Yene)'}
+                </span>
+              </h2>
+              <span className="text-[11px] font-bold text-[#87634a]">
+                {lang === 'mr'
+                  ? 'तपशील पाहण्यासाठी उत्सवावर क्लिक करा'
+                  : 'Click a festival to open its dashboard'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {festivalSummaries.map((fest) => (
+                <button
+                  key={fest.purpose}
+                  type="button"
+                  onClick={() => onSelectPurpose?.(fest.purpose)}
+                  className="text-left rounded-2xl border border-[#ebdcc8] hover:border-[#e65100] bg-white p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer space-y-3 group"
+                >
+                  <div className="flex items-start justify-between gap-2 border-b border-[#f1e7da] pb-2.5">
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-[#382319] group-hover:text-[#a43700] truncate">
+                        {fest.label}
+                      </div>
+                      <div className="text-[11px] text-[#806450]">
+                        {fest.receiptCount} {lang === 'mr' ? 'पावत्या' : 'receipts'} •{' '}
+                        {fest.expenseCount} {lang === 'mr' ? 'खर्च' : 'expenses'}
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-[18px] text-[#b86b32] group-hover:translate-x-0.5 transition-transform shrink-0">
+                      arrow_forward
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="bg-[#fcfbf7] rounded-xl p-2 border border-[#f1e7da]">
+                      <div className="text-[10px] font-bold text-[#5a4138]">
+                        {lang === 'mr' ? 'जमा' : 'Collections'}
+                      </div>
+                      <div className="font-extrabold tabular-nums text-[#a43700]">
+                        {formatINR(fest.verifiedMonetary, lang)}
+                      </div>
+                    </div>
+                    <div className="bg-[#fcfbf7] rounded-xl p-2 border border-[#f1e7da]">
+                      <div className="text-[10px] font-bold text-[#5a4138]">
+                        {lang === 'mr' ? 'खर्च' : 'Expenses'}
+                      </div>
+                      <div className="font-extrabold tabular-nums text-[#ba1a1a]">
+                        {formatINR(fest.paidExpenses, lang)}
+                      </div>
+                    </div>
+                    <div className="bg-emerald-50/70 rounded-xl p-2 border border-emerald-200/70">
+                      <div className="text-[10px] font-bold text-emerald-900">
+                        {lang === 'mr' ? 'शिल्लक' : 'Balance'}
+                      </div>
+                      <div className="font-extrabold tabular-nums text-emerald-700">
+                        {formatINR(fest.availableBalance, lang)}
+                      </div>
+                    </div>
+                    <div className="bg-amber-50/80 rounded-xl p-2 border border-amber-200/80">
+                      <div className="text-[10px] font-bold text-amber-900">
+                        {lang === 'mr' ? 'येणे' : 'Yene'}
+                      </div>
+                      <div className="font-extrabold tabular-nums text-amber-800">
+                        {formatINR(fest.yeneTotal, lang)}
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid gap-3 md:grid-cols-3">
           {[
             { id: 'donate' as AppTab, icon: 'qr_code_2', title: lang === 'mr' ? 'वर्गणी द्या' : 'Donate', sub: lang === 'mr' ? 'UPI · रोख · कबूल रक्कम' : 'UPI · Cash · Pledge', primary: true },
@@ -400,11 +707,11 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
           ].map((action) => <button key={action.id} type="button" onClick={() => onNavigate(action.id)} className={`concept-action flex items-center gap-3 rounded-2xl border px-5 py-4 text-left transition-all ${action.primary ? 'border-[#cf5909] bg-gradient-to-r from-[#df6d06] to-[#c95006] text-white shadow-md' : 'border-[#edd9bf] bg-white text-[#58331f] shadow-sm hover:border-[#d99651]'}`}><span className={`material-symbols-outlined rounded-xl p-2 ${action.primary ? 'bg-white/20' : 'bg-[#fff1d8] text-[#bd580c]'}`}>{action.icon}</span><span><strong className="block text-sm">{action.title}</strong><span className={`text-xs ${action.primary ? 'text-white/85' : 'text-[#94725b]'}`}>{action.sub}</span></span><span className="material-symbols-outlined ml-auto text-[18px]">arrow_forward</span></button>)}
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}</h2><span className="rounded-full bg-[#fff2db] px-2.5 py-1 text-[11px] font-bold text-[#a34c0b]">{pendingCount} {lang === 'mr' ? 'प्रलंबित' : 'pending'}</span></div><p className="mt-2 text-sm text-[#78604f]">{lang === 'mr' ? 'वर्गणी सादर केल्यानंतर पडताळणी आणि पावती येथे शोधा.' : 'Search and check your submission, verification, and receipt status.'}</p><button type="button" onClick={() => onNavigate('submitted')} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#fff1d8] px-4 py-2.5 text-xs font-extrabold text-[#9c4407] hover:bg-[#ffe4af]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}<span className="material-symbols-outlined text-[16px]">arrow_forward</span></button></div>
+          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}</h2><span className="rounded-full bg-[#fff2db] px-2.5 py-1 text-[11px] font-bold text-[#a34c0b]">{isSinglePurpose ? scopedPendingCount : pendingCount} {lang === 'mr' ? 'प्रलंबित' : 'pending'}</span></div><p className="mt-2 text-sm text-[#78604f]">{lang === 'mr' ? 'वर्गणी सादर केल्यानंतर पडताळणी आणि पावती येथे शोधा.' : 'Search and check your submission, verification, and receipt status.'}</p><button type="button" onClick={() => onNavigate('submitted')} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#fff1d8] px-4 py-2.5 text-xs font-extrabold text-[#9c4407] hover:bg-[#ffe4af]">{lang === 'mr' ? 'पावती शोधा' : 'Search Receipt'}<span className="material-symbols-outlined text-[16px]">arrow_forward</span></button></div>
           <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'झटपट प्रवेश' : 'Quick access'}</h2><div className="mt-3 grid gap-1">{[{id:'ledger' as AppTab,icon:'menu_book',mr:'व्यवहार सारांश',en:'Transaction Summary'},{id:'pending_queue' as AppTab,icon:'verified_user',mr:'पडताळणी',en:'Verification'},{id:'kharch' as AppTab,icon:'account_balance_wallet',mr:'खर्च',en:'Expenses'}].map((link) => <button key={link.id} type="button" onClick={() => onNavigate(link.id)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-[#634532] hover:bg-[#fff5e6]"><span className="material-symbols-outlined text-[18px] text-[#ba5814]">{link.icon}</span>{lang === 'mr' ? link.mr : link.en}<span className="material-symbols-outlined ml-auto text-[16px]">chevron_right</span></button>)}</div></div>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'अलीकडील व्यवहार सारांश' : 'Recent Transaction Summary'}</h2><button type="button" onClick={() => onNavigate('ledger')} className="text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'सर्व पहा' : 'View all'} →</button></div><div className="mt-3 divide-y divide-[#f1e7da]">{verifiedDonations.length === 0 ? <p className="py-4 text-sm text-[#88715f]">{lang === 'mr' ? 'अद्याप प्रमाणित नोंदी नाहीत' : 'No verified entries yet'}</p> : verifiedDonations.slice(0,4).map((donation) => <div key={donation.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2.5 text-xs"><span className="truncate font-semibold text-[#493429]">{donation.pavtiNumber}</span><span className={`rounded-full px-2 py-1 font-bold ${donation.paymentMode === 'upi_qr' ? 'bg-[#e6f5e8] text-[#16723c]' : 'bg-[#e7f0ff] text-[#315d9a]'}`}>{donation.paymentMode === 'upi_qr' ? 'UPI' : donation.paymentMode}</span><strong className="tabular-nums text-[#3f2a20]">{formatINR(donation.amount, lang)}</strong></div>)}</div></div>
+          <div className="concept-panel lg:col-span-2 rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'अलीकडील व्यवहार सारांश' : 'Recent Transaction Summary'}</h2><button type="button" onClick={() => onNavigate('ledger')} className="text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'सर्व पहा' : 'View all'} →</button></div><div className="mt-3 divide-y divide-[#f1e7da]">{scopedDonations.length === 0 ? <p className="py-4 text-sm text-[#88715f]">{lang === 'mr' ? 'या उत्सवासाठी अद्याप प्रमाणित नोंदी नाहीत' : 'No verified entries for this festival yet'}</p> : scopedDonations.slice(0,4).map((donation) => <div key={donation.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2.5 text-xs"><span className="truncate font-semibold text-[#493429]">{donation.pavtiNumber} • {donation.donorName}</span><span className={`rounded-full px-2 py-1 font-bold ${donation.paymentMode === 'upi_qr' ? 'bg-[#e6f5e8] text-[#16723c]' : 'bg-[#e7f0ff] text-[#315d9a]'}`}>{donation.paymentMode === 'upi_qr' ? 'UPI' : donation.paymentMode}</span><strong className="tabular-nums text-[#3f2a20]">{formatINR(donation.amount, lang)}</strong></div>)}</div></div>
           <div className="concept-panel rounded-2xl border border-[#ebdcc8] bg-white p-5 shadow-sm"><h2 className="text-base font-extrabold text-[#422a1b]">{lang === 'mr' ? 'खर्च सारांश' : 'Expense summary'}</h2><div className="mt-3 space-y-3 text-xs"><div className="flex justify-between border-b border-[#f1e7da] pb-2"><span className="text-[#806450]">{lang === 'mr' ? 'अदा खर्च' : 'Paid'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalPaidExpenses, lang)}</strong></div><div className="flex justify-between border-b border-[#f1e7da] pb-2"><span className="text-[#806450]">{lang === 'mr' ? 'मंजूर, अद्याप अदा नाही' : 'Approved, unpaid'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalApprovedUnpaidExpenses, lang)}</strong></div><div className="flex justify-between"><span className="text-[#806450]">{lang === 'mr' ? 'मंजुरी प्रलंबित' : 'Pending approval'}</span><strong>{formatINR(expenseAndBalanceMetrics.totalPendingApprovalExpenses, lang)}</strong></div></div><button type="button" onClick={() => onNavigate('kharch')} className="mt-4 text-xs font-bold text-[#b6500c] hover:underline">{lang === 'mr' ? 'खर्च तपशील पहा' : 'View expenses'} →</button></div>
         </div>
       </section>
@@ -452,8 +759,8 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                 onClick={() => {
                   downloadFinancialReportPdf(
                     financialSummaryForPdf,
-                    verifiedDonations,
-                    expenses,
+                    scopedDonations,
+                    scopedExpenses,
                     mandalConfig,
                     lang
                   );
@@ -567,8 +874,8 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               onClick={() => {
                 downloadFinancialReportPdf(
                   financialSummaryForPdf,
-                  verifiedDonations,
-                  expenses,
+                  scopedDonations,
+                  scopedExpenses,
                   mandalConfig,
                   lang
                 );
@@ -1225,6 +1532,8 @@ interface PublicLedgerProps {
   mandalConfig: MandalConfig;
   verifiedDonations: PublicDonation[];
   expenses: ExpenseRecord[];
+  selectedPurpose?: string;
+  selectedYear?: string;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
   onShareWhatsApp?: (pavti: PublicDonation) => void;
   showToast: (msg: string) => void;
@@ -1239,6 +1548,8 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
   mandalConfig,
   verifiedDonations,
   expenses,
+  selectedPurpose = 'ALL',
+  selectedYear = 'ALL',
   onSelectPavtiAndOpen,
   onShareWhatsApp,
   showToast,
@@ -1250,16 +1561,41 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
   );
   const [privacyMaskEnabled, setPrivacyMaskEnabled] = useState<boolean>(false);
 
+  const fallbackYearAscii = useMemo(
+    () => getFestivalYearAscii(mandalConfig.festivalYear),
+    [mandalConfig.festivalYear]
+  );
+
+  const scopedDonations = useMemo(
+    () =>
+      verifiedDonations.filter(
+        (d) =>
+          matchesDonationPurpose(d.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(d, fallbackYearAscii), selectedYear)
+      ),
+    [verifiedDonations, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const scopedExpenses = useMemo(
+    () =>
+      expenses.filter(
+        (e) =>
+          matchesDonationPurpose(e.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(e, fallbackYearAscii), selectedYear)
+      ),
+    [expenses, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
   const ledgerStats = useMemo(() => {
-    const totalMonetary = verifiedDonations.reduce((acc, d) => acc + (d.amount || 0), 0);
-    const totalCash = verifiedDonations
+    const totalMonetary = scopedDonations.reduce((acc, d) => acc + (d.amount || 0), 0);
+    const totalCash = scopedDonations
       .filter((d) => d.paymentMode === 'cash' || d.paymentMode === 'cheque')
       .reduce((acc, d) => acc + (d.amount || 0), 0);
-    const totalUpi = verifiedDonations
+    const totalUpi = scopedDonations
       .filter((d) => d.paymentMode === 'upi_qr')
       .reduce((acc, d) => acc + (d.amount || 0), 0);
 
-    const inKindItems = verifiedDonations.filter(
+    const inKindItems = scopedDonations.filter(
       (d) => d.donationType === 'in_kind' || d.donationType === 'combined' || d.inKindItemName
     );
     const totalInKindValuation = inKindItems.reduce(
@@ -1273,10 +1609,10 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
       (d) => d.inKindCategory === 'pooja_silver'
     ).length;
 
-    const paidExpenses = expenses.filter(
+    const paidExpenses = scopedExpenses.filter(
       (e) => e.status === 'paid'
     );
-    const approvedUnpaidExpenses = expenses.filter(
+    const approvedUnpaidExpenses = scopedExpenses.filter(
       (e) => (e.status === 'approved_unpaid' || e.status === 'approved')
     );
     const totalPaidExpenses = paidExpenses.reduce((acc, e) => acc + (e.amount || 0), 0);
@@ -1301,10 +1637,10 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
       totalApprovedUnpaid,
       availableMonetaryBalance,
     };
-  }, [verifiedDonations, expenses]);
+  }, [scopedDonations, scopedExpenses]);
 
   const filteredDonations = useMemo(() => {
-    return verifiedDonations.filter((item) => {
+    return scopedDonations.filter((item) => {
       if (filterType !== 'all' && item.donationType !== filterType) {
         return false;
       }
@@ -1317,11 +1653,11 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
         item.inKindItemName.toLowerCase().includes(q)
       );
     });
-  }, [verifiedDonations, filterType, searchQuery]);
+  }, [scopedDonations, filterType, searchQuery]);
 
   // Verified expenses shown in the Public Transparency Ledger (Paid & Approved-Unpaid only; unapproved drafts excluded)
   const verifiedExpensesForLedger = useMemo(() => {
-    return expenses.filter(
+    return scopedExpenses.filter(
       (e) =>
         (e.status === 'paid' ||
           e.status === 'approved' ||
@@ -1331,11 +1667,12 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
           e.vendorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
           e.voucherNumber.toLowerCase().includes(searchQuery.toLowerCase()))
     );
-  }, [expenses, searchQuery]);
+  }, [scopedExpenses, searchQuery]);
 
   const handleExportCsv = () => {
     const headers = [
       'PavtiNumber',
+      'DonateFor',
       'DonorName',
       'PublicMaskedAddress',
       'Gotra',
@@ -1360,6 +1697,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
       const safeGotra = d.gotra || '';
       return [
         `"${d.pavtiNumber}"`,
+        `"${formatDonationPurposeLabel(d.donationPurpose || 'Ganesh Utsav', lang).replace(/"/g, '""')}"`,
         `"${safeName.replace(/"/g, '""')}"`,
         `"${safeAddr.replace(/"/g, '""')}"`,
         `"${safeGotra.replace(/"/g, '""')}"`,
@@ -1377,13 +1715,18 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
         `"${d.verifiedBy.replace(/"/g, '""')}"`,
       ].join(',');
     });
-    const yearAscii = getFestivalYearAscii(mandalConfig.festivalYear);
+    const yearAscii =
+      selectedYear && selectedYear !== 'ALL' ? selectedYear : 'AllYears';
+    const purposeSlug =
+      selectedPurpose && selectedPurpose !== 'ALL'
+        ? `_${selectedPurpose.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+        : '';
     const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `SSGM_${yearAscii}_Verified_Public_Ledger.csv`;
+    link.download = `ASVMM_${yearAscii}${purposeSlug}_Verified_Public_Ledger.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1626,6 +1969,13 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                       #{item.pavtiNumber}
                     </span>
                     <span className="text-neutral-300">•</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#fff8e1] border border-[#efc982] text-[#802a00] font-bold text-[11px]">
+                      {formatDonationPurposeLabel(
+                        item.donationPurpose || 'Ganesh Utsav',
+                        lang
+                      )}
+                    </span>
+                    <span className="text-neutral-300">•</span>
                     <span className="font-bold text-emerald-700">
                       {item.paymentMode === 'upi_qr'
                         ? lang === 'mr'
@@ -1792,6 +2142,13 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono font-bold text-[#a43700]">
                       #{exp.voucherNumber}
+                    </span>
+                    <span className="text-neutral-300">•</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#fff8e1] border border-[#efc982] text-[#802a00] font-bold text-[11px]">
+                      {formatDonationPurposeLabel(
+                        exp.donationPurpose || 'Ganesh Utsav',
+                        lang
+                      )}
                     </span>
                     <span className="text-neutral-300">•</span>
                     <span

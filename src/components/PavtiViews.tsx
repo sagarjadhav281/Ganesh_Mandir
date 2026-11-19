@@ -650,6 +650,7 @@ interface BlankAndCounterProps {
     miravnuk: number;
     miravnukSubType?: string;
   }) => void;
+  initialPurpose?: string;
   isAdmin: boolean;
   onSaveMandalConfig?: (config: MandalConfig) => Promise<void>;
   onAdminRecordCounterDonation: (
@@ -675,6 +676,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   submissions,
   initialSeva,
   onSevaAllocationChange,
+  initialPurpose,
   isAdmin,
   onSaveMandalConfig,
   onAdminRecordCounterDonation,
@@ -695,11 +697,20 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
     [mandalConfig.donationPurposes]
   );
   const [donationPurpose, setDonationPurpose] = useState<string>(
-    () => parseDonationPurposes(mandalConfig.donationPurposes)[0] || 'Ganesh Utsav'
+    () =>
+      initialPurpose ||
+      parseDonationPurposes(mandalConfig.donationPurposes)[0] ||
+      'Ganesh Utsav'
   );
   const [showManagePurposes, setShowManagePurposes] = useState(false);
   const [newPurposeInput, setNewPurposeInput] = useState('');
   const [isSavingPurposes, setIsSavingPurposes] = useState(false);
+
+  React.useEffect(() => {
+    if (initialPurpose && donationPurposes.includes(initialPurpose)) {
+      setDonationPurpose(initialPurpose);
+    }
+  }, [initialPurpose, donationPurposes]);
 
   React.useEffect(() => {
     if (donationPurposes.length > 0 && !donationPurposes.includes(donationPurpose)) {

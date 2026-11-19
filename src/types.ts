@@ -186,6 +186,7 @@ export interface ExpenseRecord {
   voucherNumber: string;
   title: string;
   category: 'mandap' | 'mahaprasad' | 'miravnuk' | 'sound_lights' | 'pooja' | 'security' | 'misc';
+  donationPurpose?: string;
   amount: number;
   vendorName: string;
   paymentMode: 'upi' | 'cash' | 'bank_transfer' | 'cheque';
@@ -197,11 +198,21 @@ export interface ExpenseRecord {
   updatedAt?: unknown;
 }
 
+export interface PurposeQueueMetrics {
+  pendingUpiAmount: number;
+  pendingUpiCount: number;
+  outstandingPledgesAmount: number;
+  outstandingPledgesCount: number;
+}
+
 export interface QueueMetrics {
   pendingUpiAmount: number;
   pendingUpiCount: number;
   outstandingPledgesAmount: number;
   outstandingPledgesCount: number;
+  byPurpose?: Record<string, PurposeQueueMetrics>;
+  byYear?: Record<string, PurposeQueueMetrics>;
+  byYearPurpose?: Record<string, PurposeQueueMetrics>;
   updatedAt?: unknown;
 }
 
@@ -290,6 +301,188 @@ export function formatDonationPurposeLabel(purpose: string, lang: Language): str
     return lang === 'mr' ? 'काकडा आरती' : 'Kakda Aarti';
   }
   return clean;
+}
+
+/**
+ * Normalizes a donation/expense purpose into a canonical lowercase key so English/Marathi aliases match
+ * and older untagged records default to Ganesh Utsav.
+ */
+export function normalizePurposeKey(
+  raw?: string,
+  fallbackPurpose = 'Ganesh Utsav'
+): string {
+  const clean = String(raw || '').trim();
+  if (!clean) {
+    return normalizePurposeKey(fallbackPurpose || 'Ganesh Utsav', 'Ganesh Utsav');
+  }
+  const lower = clean.toLowerCase();
+  if (lower === 'ganesh utsav' || clean === 'गणेश उत्सव') {
+    return 'ganesh utsav';
+  }
+  if (
+    lower === 'granthraj dnyaneshwari parayan' ||
+    lower === 'granthraj dyaneshvari parayan' ||
+    clean === 'ग्रंथराज ज्ञानेश्वरी पारायण'
+  ) {
+    return 'granthraj dnyaneshwari parayan';
+  }
+  if (
+    lower === 'tulsi vivah' ||
+    lower === 'talsi vivah' ||
+    clean === 'तुळशी विवाह'
+  ) {
+    return 'tulsi vivah';
+  }
+  if (
+    lower === 'kakda aarti' ||
+    lower === 'kakda arti' ||
+    clean === 'काकडा आरती'
+  ) {
+    return 'kakda aarti';
+  }
+  return lower;
+}
+
+/**
+ * Checks whether a record's donationPurpose belongs to the selected festival/purpose filter.
+ * When selectedPurpose is 'ALL', returns true for all records.
+ * Untagged older records default to Ganesh Utsav.
+ */
+export function matchesDonationPurpose(
+  recordPurpose: string | undefined,
+  selectedPurpose: string,
+  fallbackPurpose = 'Ganesh Utsav'
+): boolean {
+  if (!selectedPurpose || selectedPurpose === 'ALL') return true;
+  return (
+    normalizePurposeKey(recordPurpose, fallbackPurpose) ===
+    normalizePurposeKey(selectedPurpose, fallbackPurpose)
+  );
+}
+
+const DEVANAGARI_DIGITS_MAP: Record<string, string> = {
+  '०': '0',
+  '१': '1',
+  '२': '2',
+  '३': '3',
+  '४': '4',
+  '५': '5',
+  '६': '6',
+  '७': '7',
+  '८': '8',
+  '९': '9',
+};
+
+function toAsciiYearDigits(raw: string): string {
+  return raw.replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS_MAP[ch] ?? ch);
+}
+
+/**
+ * Extracts a 4-digit calendar year (e.g., "2026") from a date string, Date, timestamp object, or reference code.
+ */
+export function extractYearFromValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return String(value.getFullYear());
+  }
+  if (typeof value === 'object') {
+    const rec = value as { toDate?: () => Date; seconds?: number };
+    if (typeof rec.toDate === 'function') {
+      const d = rec.toDate();
+      if (!Number.isNaN(d.getTime())) return String(d.getFullYear());
+    }
+    if (typeof rec.seconds === 'number' && Number.isFinite(rec.seconds)) {
+      return String(new Date(rec.seconds * 1000).getFullYear());
+    }
+    return null;
+  }
+  const str = toAsciiYearDigits(String(value).trim());
+  if (!str) return null;
+  // ISO or YYYY-MM-DD / YYYY/MM/DD
+  const leadingIso = str.match(/^(19|20)\d{2}/);
+  if (leadingIso) return leadingIso[0];
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = str.match(/(?:^|[-/.\s])((?:19|20)\d{2})(?:$|[-/.\sT])/);
+  if (dmy) return dmy[1];
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    if (y >= 1900 && y <= 2100) return String(y);
+  }
+  const anyYear = str.match(/(19|20)\d{2}/);
+  return anyYear ? anyYear[0] : null;
+}
+
+/**
+ * Deterministically determines the 4-digit year of a donation, submission, or expense record.
+ * Prioritizes explicit donationDate / expenseDate, then timestamps, then receipt/voucher year, then fallback.
+ */
+export function extractRecordYear(
+  record: {
+    donationDate?: string;
+    expenseDate?: string;
+    verifiedAt?: unknown;
+    submittedAt?: unknown;
+    createdAt?: unknown;
+    pavtiNumber?: string;
+    voucherNumber?: string;
+  },
+  fallbackYear?: string
+): string {
+  const candidates: unknown[] = [
+    record.donationDate,
+    record.expenseDate,
+    record.verifiedAt,
+    record.submittedAt,
+    record.createdAt,
+    record.pavtiNumber,
+    record.voucherNumber,
+    fallbackYear,
+  ];
+  for (const candidate of candidates) {
+    const y = extractYearFromValue(candidate);
+    if (y) return y;
+  }
+  return String(new Date().getFullYear());
+}
+
+/**
+ * Checks whether a record's 4-digit year matches the active year filter ('ALL' matches every year).
+ */
+export function matchesYearFilter(recordYear: string, selectedYear: string): boolean {
+  if (!selectedYear || selectedYear === 'ALL') return true;
+  return recordYear === selectedYear;
+}
+
+/**
+ * Resolves the appropriate zero-PII queue metrics bucket for any (selectedPurpose, selectedYear) filter combination.
+ */
+export function resolveQueueMetricsBucket(
+  queueMetrics: QueueMetrics,
+  selectedPurpose = 'ALL',
+  selectedYear = 'ALL'
+): PurposeQueueMetrics {
+  const hasPurpose = Boolean(selectedPurpose && selectedPurpose !== 'ALL');
+  const hasYear = Boolean(selectedYear && selectedYear !== 'ALL');
+
+  let source: Partial<PurposeQueueMetrics> | undefined;
+  if (hasPurpose && hasYear) {
+    const key = `${selectedYear}::${normalizePurposeKey(selectedPurpose)}`;
+    source = queueMetrics.byYearPurpose?.[key];
+  } else if (hasPurpose) {
+    source = queueMetrics.byPurpose?.[normalizePurposeKey(selectedPurpose)];
+  } else if (hasYear) {
+    source = queueMetrics.byYear?.[selectedYear];
+  } else {
+    source = queueMetrics;
+  }
+
+  return {
+    pendingUpiAmount: Number(source?.pendingUpiAmount) || 0,
+    pendingUpiCount: Number(source?.pendingUpiCount) || 0,
+    outstandingPledgesAmount: Number(source?.outstandingPledgesAmount) || 0,
+    outstandingPledgesCount: Number(source?.outstandingPledgesCount) || 0,
+  };
 }
 
 export function normalizeMandalConfig(raw?: Partial<MandalConfig> | null): MandalConfig {

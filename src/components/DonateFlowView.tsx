@@ -41,6 +41,7 @@ interface DonateFlowProps {
     miravnuk: number;
     miravnukSubType?: string;
   }) => void;
+  initialPurpose?: string;
   isAdmin?: boolean;
   onSaveMandalConfig?: (config: MandalConfig) => Promise<void>;
   onSubmitUpiDonation: (
@@ -110,6 +111,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   mandalConfig,
   initialSeva,
   onSevaAllocationChange,
+  initialPurpose,
   isAdmin,
   onSaveMandalConfig,
   onSubmitUpiDonation,
@@ -129,11 +131,20 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
     [mandalConfig.donationPurposes]
   );
   const [donationPurpose, setDonationPurpose] = useState<string>(
-    () => parseDonationPurposes(mandalConfig.donationPurposes)[0] || 'Ganesh Utsav'
+    () =>
+      initialPurpose ||
+      parseDonationPurposes(mandalConfig.donationPurposes)[0] ||
+      'Ganesh Utsav'
   );
   const [showManagePurposes, setShowManagePurposes] = useState(false);
   const [newPurposeInput, setNewPurposeInput] = useState('');
   const [isSavingPurposes, setIsSavingPurposes] = useState(false);
+
+  useEffect(() => {
+    if (initialPurpose && donationPurposes.includes(initialPurpose)) {
+      setDonationPurpose(initialPurpose);
+    }
+  }, [initialPurpose, donationPurposes]);
 
   useEffect(() => {
     if (donationPurposes.length > 0 && !donationPurposes.includes(donationPurpose)) {

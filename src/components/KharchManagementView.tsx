@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Language,
   MandalConfig,
@@ -6,11 +6,18 @@ import {
   PublicDonation,
   QueueMetrics,
   AppTab,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
+  matchesDonationPurpose,
+  extractRecordYear,
+  matchesYearFilter,
+  resolveQueueMetricsBucket,
 } from '../types';
 import {
   formatINR,
   compressImageFile,
   generateUniqueVoucherNumber,
+  getFestivalYearAscii,
 } from '../utils/helpers';
 import { downloadFinancialReportPdf } from '../utils/pdfGenerator';
 
@@ -20,6 +27,8 @@ interface KharchProps {
   verifiedDonations: PublicDonation[];
   expenses: ExpenseRecord[];
   queueMetrics: QueueMetrics;
+  selectedPurpose?: string;
+  selectedYear?: string;
   isAdmin: boolean;
   onAddExpense: (
     expense: Omit<ExpenseRecord, 'id' | 'createdAt' | 'updatedAt'>,
@@ -106,6 +115,8 @@ export const KharchManagementView: React.FC<KharchProps> = ({
   verifiedDonations,
   expenses,
   queueMetrics,
+  selectedPurpose = 'ALL',
+  selectedYear = 'ALL',
   isAdmin,
   onAddExpense,
   onUpdateExpenseStatus,
@@ -118,9 +129,50 @@ export const KharchManagementView: React.FC<KharchProps> = ({
     'all' | 'paid' | 'approved_unpaid' | 'pending_approval'
   >('all');
 
+  const donationPurposes = useMemo(
+    () => parseDonationPurposes(mandalConfig.donationPurposes),
+    [mandalConfig.donationPurposes]
+  );
+
+  const fallbackYearAscii = useMemo(
+    () => getFestivalYearAscii(mandalConfig.festivalYear),
+    [mandalConfig.festivalYear]
+  );
+
+  // Scoped donations, expenses, and queue metrics for the active Donate For festival AND Year
+  const scopedDonations = useMemo(
+    () =>
+      verifiedDonations.filter(
+        (d) =>
+          matchesDonationPurpose(d.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(d, fallbackYearAscii), selectedYear)
+      ),
+    [verifiedDonations, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const scopedExpenses = useMemo(
+    () =>
+      expenses.filter(
+        (e) =>
+          matchesDonationPurpose(e.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(e, fallbackYearAscii), selectedYear)
+      ),
+    [expenses, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const scopedQueueMetrics = useMemo(
+    () => resolveQueueMetricsBucket(queueMetrics, selectedPurpose, selectedYear),
+    [queueMetrics, selectedPurpose, selectedYear]
+  );
+
   // Add Kharch Form State
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ExpenseRecord['category']>('mandap');
+  const [expensePurpose, setExpensePurpose] = useState<string>(() =>
+    selectedPurpose !== 'ALL'
+      ? selectedPurpose
+      : parseDonationPurposes(mandalConfig.donationPurposes)[0] || 'Ganesh Utsav'
+  );
   const [amount, setAmount] = useState<number>(1500);
   const [vendorName, setVendorName] = useState('');
   const [paymentMode, setPaymentMode] = useState<ExpenseRecord['paymentMode']>('upi');
@@ -137,31 +189,39 @@ export const KharchManagementView: React.FC<KharchProps> = ({
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  useEffect(() => {
+    if (selectedPurpose !== 'ALL' && donationPurposes.includes(selectedPurpose)) {
+      setExpensePurpose(selectedPurpose);
+    } else if (donationPurposes.length > 0 && !donationPurposes.includes(expensePurpose)) {
+      setExpensePurpose(donationPurposes[0]);
+    }
+  }, [selectedPurpose, donationPurposes, expensePurpose]);
+
   const nextUniqueVoucher = useMemo(
     () => generateUniqueVoucherNumber(expenses, mandalConfig.festivalYear),
     [expenses, mandalConfig.festivalYear]
   );
 
-  // Financial Metrics computed from real database records
+  // Financial Metrics computed from scoped database records
   const stats = useMemo(() => {
-    const totalVerifiedMonetary = verifiedDonations.reduce(
+    const totalVerifiedMonetary = scopedDonations.reduce(
       (acc, d) => acc + (Number(d.amount) || 0),
       0
     );
-    const totalCashCollected = verifiedDonations
+    const totalCashCollected = scopedDonations
       .filter((d) => d.paymentMode === 'cash' || d.paymentMode === 'cheque')
       .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
-    const totalVerifiedUpi = verifiedDonations
+    const totalVerifiedUpi = scopedDonations
       .filter((d) => d.paymentMode === 'upi_qr')
       .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
 
-    const paidList = expenses.filter(
+    const paidList = scopedExpenses.filter(
       (e) => e.status === 'paid'
     );
-    const approvedUnpaidList = expenses.filter(
+    const approvedUnpaidList = scopedExpenses.filter(
       (e) => (e.status === 'approved_unpaid' || e.status === 'approved')
     );
-    const pendingApprovalList = expenses.filter(
+    const pendingApprovalList = scopedExpenses.filter(
       (e) => e.status === 'pending_approval'
     );
 
@@ -191,7 +251,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
       return { ...cat, sum, catPaid, catUnpaid, pct };
     });
 
-    const inKindItems = verifiedDonations.filter(
+    const inKindItems = scopedDonations.filter(
       (d) => d.donationType === 'in_kind' || d.donationType === 'combined' || d.inKindItemName
     );
     const inKindEstimatedTotal = inKindItems.reduce(
@@ -215,10 +275,10 @@ export const KharchManagementView: React.FC<KharchProps> = ({
       inKindCount: inKindItems.length,
       inKindEstimatedTotal,
     };
-  }, [expenses, verifiedDonations]);
+  }, [scopedExpenses, scopedDonations]);
 
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((exp) => {
+    return scopedExpenses.filter((exp) => {
       if (statusFilter === 'paid') {
         return exp.status === 'paid';
       }
@@ -230,7 +290,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
       }
       return true;
     });
-  }, [expenses, statusFilter]);
+  }, [scopedExpenses, statusFilter]);
 
   const handleBillUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -269,11 +329,14 @@ export const KharchManagementView: React.FC<KharchProps> = ({
     setIsSaving(true);
     try {
       const voucherNo = generateUniqueVoucherNumber(expenses, mandalConfig.festivalYear);
+      const chosenPurpose =
+        expensePurpose.trim() || donationPurposes[0] || 'Ganesh Utsav';
       await onAddExpense(
         {
           voucherNumber: voucherNo,
           title: title.trim(),
           category,
+          donationPurpose: chosenPurpose,
           amount: Math.round(amount),
           vendorName: vendorName.trim(),
           paymentMode,
@@ -290,8 +353,8 @@ export const KharchManagementView: React.FC<KharchProps> = ({
       setSubView('dashboard');
       showToast(
         lang === 'mr'
-          ? `खर्च व्हाउचर #${voucherNo} यशस्वीरित्या नोंदवले गेले!`
-          : `Expense voucher #${voucherNo} recorded!`
+          ? `${formatDonationPurposeLabel(chosenPurpose, lang)} साठी खर्च व्हाउचर #${voucherNo} नोंदवले गेले!`
+          : `Expense voucher #${voucherNo} recorded under ${formatDonationPurposeLabel(chosenPurpose, lang)}!`
       );
     } catch (err) {
       showToast(
@@ -309,6 +372,7 @@ export const KharchManagementView: React.FC<KharchProps> = ({
   const handleExportExpensesCsv = () => {
     const headers = [
       'VoucherNumber',
+      'DonateFor',
       'Title',
       'Department',
       'VendorName',
@@ -318,9 +382,10 @@ export const KharchManagementView: React.FC<KharchProps> = ({
       'ExpenseDate',
       'RecordedBy',
     ];
-    const rows = expenses.map((e) =>
+    const rows = scopedExpenses.map((e) =>
       [
         `"${e.voucherNumber}"`,
+        `"${formatDonationPurposeLabel(e.donationPurpose || 'Ganesh Utsav', lang).replace(/"/g, '""')}"`,
         `"${e.title.replace(/"/g, '""')}"`,
         e.category,
         `"${e.vendorName.replace(/"/g, '""')}"`,
@@ -331,12 +396,18 @@ export const KharchManagementView: React.FC<KharchProps> = ({
         `"${e.recordedBy.replace(/"/g, '""')}"`,
       ].join(',')
     );
+    const yearSlug =
+      selectedYear && selectedYear !== 'ALL' ? selectedYear : 'AllYears';
+    const purposeSlug =
+      selectedPurpose && selectedPurpose !== 'ALL'
+        ? `_${selectedPurpose.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+        : '';
     const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ASVMM_2026_Expense_Vouchers.csv`;
+    link.download = `ASVMM_${yearSlug}${purposeSlug}_Expense_Vouchers.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -386,10 +457,10 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                   totalVerifiedMonetary: stats.totalVerifiedMonetary,
                   totalCashCollected: stats.totalCashCollected,
                   totalVerifiedUpi: stats.totalVerifiedUpi,
-                  pendingUpiAmount: Number(queueMetrics.pendingUpiAmount) || 0,
-                  pendingUpiCount: Number(queueMetrics.pendingUpiCount) || 0,
-                  outstandingPledgesAmount: Number(queueMetrics.outstandingPledgesAmount) || 0,
-                  outstandingPledgesCount: Number(queueMetrics.outstandingPledgesCount) || 0,
+                  pendingUpiAmount: scopedQueueMetrics.pendingUpiAmount,
+                  pendingUpiCount: scopedQueueMetrics.pendingUpiCount,
+                  outstandingPledgesAmount: scopedQueueMetrics.outstandingPledgesAmount,
+                  outstandingPledgesCount: scopedQueueMetrics.outstandingPledgesCount,
                   totalPaidExpenses: stats.totalPaid,
                   totalApprovedUnpaidExpenses: stats.totalApprovedUnpaid,
                   totalPendingApprovalExpenses: stats.totalPendingApproval,
@@ -398,8 +469,8 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                   inKindCount: stats.inKindCount,
                   inKindEstimatedTotal: stats.inKindEstimatedTotal,
                 },
-                verifiedDonations,
-                expenses,
+                scopedDonations,
+                scopedExpenses,
                 mandalConfig,
                 lang
               );
@@ -649,6 +720,13 @@ export const KharchManagementView: React.FC<KharchProps> = ({
                             #{exp.voucherNumber}
                           </span>
                           <span className="text-neutral-300">•</span>
+                          <span className="px-2 py-0.5 rounded-md bg-[#fff8e1] border border-[#efc982] text-[#802a00] font-bold text-[11px]">
+                            {formatDonationPurposeLabel(
+                              exp.donationPurpose || 'Ganesh Utsav',
+                              lang
+                            )}
+                          </span>
+                          <span className="text-neutral-300">•</span>
                           <span className="font-semibold text-[#5a4138]">
                             {lang === 'mr' ? catInfo.labelMr : catInfo.labelEn}
                           </span>
@@ -825,6 +903,30 @@ export const KharchManagementView: React.FC<KharchProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="kharch-donate-for-purpose"
+                className="block text-xs font-bold text-[#5a4138] mb-1"
+              >
+                {lang === 'mr'
+                  ? 'देणगीचे उद्दिष्ट / उत्सव निवडा (Donate For) *'
+                  : 'Festival / Purpose (Donate For) *'}
+              </label>
+              <select
+                id="kharch-donate-for-purpose"
+                required
+                value={expensePurpose}
+                onChange={(e) => setExpensePurpose(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-bold text-[#171c23] focus:outline-none focus:border-[#e65100]"
+              >
+                {donationPurposes.map((purpose) => (
+                  <option key={purpose} value={purpose}>
+                    {formatDonationPurposeLabel(purpose, lang)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-[#5a4138] mb-1">
                 {lang === 'mr'

@@ -37,6 +37,11 @@ import {
   isOfficialUpiConfigured,
   isOfficialSettingsComplete,
   normalizeMandalConfig,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
+  normalizePurposeKey,
+  extractRecordYear,
+  PurposeQueueMetrics,
 } from './types';
 import {
   computeTrackingTokenHash,
@@ -122,6 +127,40 @@ export default function App() {
     }
   });
   const [selectedPavti, setSelectedPavti] = useState<PublicDonation | null>(null);
+  const [selectedPurpose, setSelectedPurpose] = useState<string>('ALL');
+  const [selectedYear, setSelectedYear] = useState<string>('ALL');
+  const configuredPurposes = React.useMemo(
+    () => parseDonationPurposes(mandalConfig.donationPurposes),
+    [mandalConfig.donationPurposes]
+  );
+
+  const availableYears = React.useMemo(() => {
+    const fallbackYear = getFestivalYearAscii(mandalConfig.festivalYear);
+    const yearSet = new Set<string>();
+    if (/^(19|20)\d{2}$/.test(fallbackYear)) {
+      yearSet.add(fallbackYear);
+    }
+    yearSet.add(String(new Date().getFullYear()));
+    verifiedDonations.forEach((d) => yearSet.add(extractRecordYear(d, fallbackYear)));
+    expenses.forEach((e) => yearSet.add(extractRecordYear(e, fallbackYear)));
+    submissions.forEach((s) => yearSet.add(extractRecordYear(s, fallbackYear)));
+    Object.keys(queueMetrics.byYear || {}).forEach((y) => {
+      if (/^(19|20)\d{2}$/.test(y)) yearSet.add(y);
+    });
+    return Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+  }, [mandalConfig.festivalYear, verifiedDonations, expenses, submissions, queueMetrics.byYear]);
+
+  useEffect(() => {
+    if (selectedPurpose !== 'ALL' && !configuredPurposes.includes(selectedPurpose)) {
+      setSelectedPurpose('ALL');
+    }
+  }, [selectedPurpose, configuredPurposes]);
+
+  useEffect(() => {
+    if (selectedYear !== 'ALL' && !availableYears.includes(selectedYear)) {
+      setSelectedYear('ALL');
+    }
+  }, [selectedYear, availableYears]);
   const [plannedSevaFromOverview, setPlannedSevaFromOverview] = useState<{
     pooja: number;
     prasad: number;
@@ -432,11 +471,53 @@ export default function App() {
           0
         );
 
+        const emptyBucket = (): PurposeQueueMetrics => ({
+          pendingUpiAmount: 0,
+          pendingUpiCount: 0,
+          outstandingPledgesAmount: 0,
+          outstandingPledgesCount: 0,
+        });
+        const byPurpose: Record<string, PurposeQueueMetrics> = {};
+        const byYear: Record<string, PurposeQueueMetrics> = {};
+        const byYearPurpose: Record<string, PurposeQueueMetrics> = {};
+        const addToBuckets = (
+          sub: DonationSubmission,
+          kind: 'pending' | 'pledge',
+          amt: number
+        ) => {
+          const pKey = normalizePurposeKey(sub.donationPurpose);
+          const yKey = extractRecordYear(sub);
+          const ypKey = `${yKey}::${pKey}`;
+          if (!byPurpose[pKey]) byPurpose[pKey] = emptyBucket();
+          if (!byYear[yKey]) byYear[yKey] = emptyBucket();
+          if (!byYearPurpose[ypKey]) byYearPurpose[ypKey] = emptyBucket();
+          if (kind === 'pending') {
+            byPurpose[pKey].pendingUpiAmount += amt;
+            byPurpose[pKey].pendingUpiCount += 1;
+            byYear[yKey].pendingUpiAmount += amt;
+            byYear[yKey].pendingUpiCount += 1;
+            byYearPurpose[ypKey].pendingUpiAmount += amt;
+            byYearPurpose[ypKey].pendingUpiCount += 1;
+          } else {
+            byPurpose[pKey].outstandingPledgesAmount += amt;
+            byPurpose[pKey].outstandingPledgesCount += 1;
+            byYear[yKey].outstandingPledgesAmount += amt;
+            byYear[yKey].outstandingPledgesCount += 1;
+            byYearPurpose[ypKey].outstandingPledgesAmount += amt;
+            byYearPurpose[ypKey].outstandingPledgesCount += 1;
+          }
+        };
+        pendingUpiList.forEach((s) => addToBuckets(s, 'pending', Number(s.amount) || 0));
+        pledgeList.forEach((s) => addToBuckets(s, 'pledge', Number(s.amount) || 0));
+
         setDoc(doc(db, 'queueMetrics', 'main'), {
           pendingUpiAmount,
           pendingUpiCount: pendingUpiList.length,
           outstandingPledgesAmount,
           outstandingPledgesCount: pledgeList.length,
+          byPurpose,
+          byYear,
+          byYearPurpose,
           updatedAt: serverTimestamp(),
         }).catch(() => {
           // Ignore transient metric sync error
@@ -1605,6 +1686,48 @@ export default function App() {
         </aside>
       {/* Main Content Area */}
       <main className="flex-1 min-w-0">
+        {(activeTab === 'overview' || activeTab === 'kharch' || activeTab === 'ledger') && (
+          <div className="no-print sticky top-[68px] sm:top-[76px] z-30 border-b border-[#eadcca] bg-[#fff9ef]/95 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#9c3d08] shrink-0">
+                <span className="material-symbols-outlined text-[16px]">festival</span>
+                <span>{lang === 'mr' ? 'देणगीचे उद्दिष्ट / उत्सव:' : 'Donate For / Festival:'}</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPurpose('ALL')}
+                  aria-pressed={selectedPurpose === 'ALL'}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all border ${
+                    selectedPurpose === 'ALL'
+                      ? 'bg-[#d85e08] text-white border-[#d85e08] shadow-sm'
+                      : 'bg-white text-[#543d2e] border-[#e6d6c3] hover:bg-[#ffedce]'
+                  }`}
+                >
+                  {lang === 'mr' ? 'सर्व एकत्रित' : 'All Combined'}
+                </button>
+                {configuredPurposes.map((purpose) => {
+                  const isActive = selectedPurpose === purpose;
+                  return (
+                    <button
+                      key={purpose}
+                      type="button"
+                      onClick={() => setSelectedPurpose(purpose)}
+                      aria-pressed={isActive}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
+                        isActive
+                          ? 'bg-[#d85e08] text-white border-[#d85e08] shadow-sm'
+                          : 'bg-white text-[#543d2e] border-[#e6d6c3] hover:bg-[#ffedce]'
+                      }`}
+                    >
+                      {formatDonationPurposeLabel(purpose, lang)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
         {(activeTab === 'overview' || activeTab === 'ledger') && !publicDataReady && (
           <section role="status" aria-live="polite" className="max-w-5xl mx-auto m-4 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950">
             <h2 className="font-bold">{lang === 'mr' ? 'डॅशबोर्ड सेटअप अपूर्ण आहे' : 'Dashboard setup is incomplete'}</h2>
@@ -1626,6 +1749,11 @@ export default function App() {
             queueMetrics={queueMetrics}
             pendingCount={pendingActionCount}
             isAdmin={isAdmin}
+            selectedPurpose={selectedPurpose}
+            onSelectPurpose={setSelectedPurpose}
+            selectedYear={selectedYear}
+            onSelectYear={setSelectedYear}
+            availableYears={availableYears}
             onSelectPavtiAndOpen={(pavti) => {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
@@ -1643,6 +1771,7 @@ export default function App() {
           <DonateFlowView
             lang={lang}
             mandalConfig={mandalConfig}
+            initialPurpose={selectedPurpose !== 'ALL' ? selectedPurpose : undefined}
             initialSeva={plannedSevaFromOverview}
             onSevaAllocationChange={setPlannedSevaFromOverview}
             isAdmin={isAdmin}
@@ -1699,6 +1828,7 @@ export default function App() {
             mandalConfig={mandalConfig}
             verifiedDonations={verifiedDonations}
             submissions={submissions}
+            initialPurpose={selectedPurpose !== 'ALL' ? selectedPurpose : undefined}
             initialSeva={plannedSevaFromOverview}
             onSevaAllocationChange={setPlannedSevaFromOverview}
             isAdmin={isAdmin}
@@ -1716,6 +1846,8 @@ export default function App() {
             mandalConfig={mandalConfig}
             verifiedDonations={verifiedDonations}
             expenses={expenses}
+            selectedPurpose={selectedPurpose}
+            selectedYear={selectedYear}
             onSelectPavtiAndOpen={(pavti) => {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
@@ -1732,6 +1864,8 @@ export default function App() {
             verifiedDonations={verifiedDonations}
             expenses={expenses}
             queueMetrics={queueMetrics}
+            selectedPurpose={selectedPurpose}
+            selectedYear={selectedYear}
             isAdmin={isAdmin}
             onAddExpense={handleAddExpense}
             onUpdateExpenseStatus={handleUpdateExpenseStatus}

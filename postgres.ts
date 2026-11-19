@@ -648,6 +648,49 @@ export function registerPostgresRoutes(app: Express) {
     }
   });
 
+  const normalizeServerPurposeKey = (raw?: unknown): string => {
+    const clean = String(raw || '').trim();
+    if (!clean) return 'ganesh utsav';
+    const lower = clean.toLowerCase();
+    if (lower === 'ganesh utsav' || clean === 'गणेश उत्सव') return 'ganesh utsav';
+    if (
+      lower === 'granthraj dnyaneshwari parayan' ||
+      lower === 'granthraj dyaneshvari parayan' ||
+      clean === 'ग्रंथराज ज्ञानेश्वरी पारायण'
+    ) {
+      return 'granthraj dnyaneshwari parayan';
+    }
+    if (lower === 'tulsi vivah' || lower === 'talsi vivah' || clean === 'तुळशी विवाह') {
+      return 'tulsi vivah';
+    }
+    if (lower === 'kakda aarti' || lower === 'kakda arti' || clean === 'काकडा आरती') {
+      return 'kakda aarti';
+    }
+    return lower;
+  };
+
+  const extractServerRecordYear = (d: Record<string, unknown>): string => {
+    const candidates = [
+      d.donationDate,
+      d.expenseDate,
+      d.verifiedAt,
+      d.submittedAt,
+      d.createdAt,
+      d.pavtiNumber,
+    ];
+    for (const c of candidates) {
+      if (c === null || c === undefined) continue;
+      if (typeof c === 'object' && typeof (c as { seconds?: number }).seconds === 'number') {
+        return String(new Date((c as { seconds: number }).seconds * 1000).getFullYear());
+      }
+      const str = String(c).trim();
+      if (!str) continue;
+      const m = str.match(/(19|20)\d{2}/);
+      if (m) return m[0];
+    }
+    return String(new Date().getFullYear());
+  };
+
   app.get('/api/documents/:collection/:id', async (req, res, next) => {
     try {
       await initPostgres();
@@ -655,6 +698,84 @@ export function registerPostgresRoutes(app: Express) {
       if (!admin && !publicRead.has(req.params.collection)) {
         return void res.status(403).json({ error: 'Forbidden' });
       }
+
+      if (req.params.collection === 'queueMetrics' && req.params.id === 'main') {
+        const subRows = await pool.query(
+          `SELECT id, data FROM app_documents WHERE collection = 'donationSubmissions'`
+        );
+        type MetricBucket = {
+          pendingUpiAmount: number;
+          pendingUpiCount: number;
+          outstandingPledgesAmount: number;
+          outstandingPledgesCount: number;
+        };
+        const emptyBucket = (): MetricBucket => ({
+          pendingUpiAmount: 0,
+          pendingUpiCount: 0,
+          outstandingPledgesAmount: 0,
+          outstandingPledgesCount: 0,
+        });
+        let pendingUpiAmount = 0;
+        let pendingUpiCount = 0;
+        let outstandingPledgesAmount = 0;
+        let outstandingPledgesCount = 0;
+        const byPurpose: Record<string, MetricBucket> = {};
+        const byYear: Record<string, MetricBucket> = {};
+        const byYearPurpose: Record<string, MetricBucket> = {};
+
+        for (const row of subRows.rows) {
+          if (String(row.id || '').startsWith('pledge_stitch_')) continue;
+          const d = row.data || {};
+          const status = String(d.status || '');
+          const amt = Number(d.amount) || 0;
+          const isPending =
+            status === 'pending_verification' || status === 'clarification_requested';
+          const isPledge = status === 'pledged_pending' || status === 'pledged_overdue';
+          if (!isPending && !isPledge) continue;
+
+          const pKey = normalizeServerPurposeKey(d.donationPurpose);
+          const yKey = extractServerRecordYear(d);
+          const ypKey = `${yKey}::${pKey}`;
+
+          if (!byPurpose[pKey]) byPurpose[pKey] = emptyBucket();
+          if (!byYear[yKey]) byYear[yKey] = emptyBucket();
+          if (!byYearPurpose[ypKey]) byYearPurpose[ypKey] = emptyBucket();
+
+          if (isPending) {
+            pendingUpiAmount += amt;
+            pendingUpiCount += 1;
+            byPurpose[pKey].pendingUpiAmount += amt;
+            byPurpose[pKey].pendingUpiCount += 1;
+            byYear[yKey].pendingUpiAmount += amt;
+            byYear[yKey].pendingUpiCount += 1;
+            byYearPurpose[ypKey].pendingUpiAmount += amt;
+            byYearPurpose[ypKey].pendingUpiCount += 1;
+          } else if (isPledge) {
+            outstandingPledgesAmount += amt;
+            outstandingPledgesCount += 1;
+            byPurpose[pKey].outstandingPledgesAmount += amt;
+            byPurpose[pKey].outstandingPledgesCount += 1;
+            byYear[yKey].outstandingPledgesAmount += amt;
+            byYear[yKey].outstandingPledgesCount += 1;
+            byYearPurpose[ypKey].outstandingPledgesAmount += amt;
+            byYearPurpose[ypKey].outstandingPledgesCount += 1;
+          }
+        }
+
+        return void res.json({
+          document: {
+            pendingUpiAmount,
+            pendingUpiCount,
+            outstandingPledgesAmount,
+            outstandingPledgesCount,
+            byPurpose,
+            byYear,
+            byYearPurpose,
+            updatedAt: new Date().toISOString(),
+          },
+        });
+      }
+
       const result = await pool.query(
         'SELECT data FROM app_documents WHERE collection=$1 AND id=$2',
         [req.params.collection, req.params.id]
