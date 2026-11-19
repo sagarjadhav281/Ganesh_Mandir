@@ -33,14 +33,6 @@ interface DigitalPavtiProps {
   showToast: (msg: string) => void;
 }
 
-const DEFAULT_SEED_PHONES: Record<string, string> = {
-  'ASVMM-2026-1001': '9822011001',
-  'ASVMM-2026-1002': '9822011002',
-  'ASVMM-2026-1003': '9822011003',
-  'ASVMM-2026-1004': '9822011004',
-  'ASVMM-2026-1005': '9822011005',
-};
-
 /**
  * Recreates `digital_pavti` Stitch screen (`digital_pavti/code.html`):
  * - Verified Digital Pavti with scalloped border, 100% Devotee Choice itemized Seva breakdown,
@@ -57,7 +49,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   showToast,
 }) => {
   const phoneByPavti = useMemo(() => {
-    const map = new Map<string, string>(Object.entries(DEFAULT_SEED_PHONES));
+    const map = new Map<string, string>();
     for (const sub of submissions) {
       const cleanPhone = (sub.phone || '').trim();
       if (sub.pavtiNumber && cleanPhone && !cleanPhone.startsWith('N/A')) {
