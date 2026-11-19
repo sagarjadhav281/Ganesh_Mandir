@@ -1226,6 +1226,7 @@ interface PublicLedgerProps {
   verifiedDonations: PublicDonation[];
   expenses: ExpenseRecord[];
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onShareWhatsApp?: (pavti: PublicDonation) => void;
   showToast: (msg: string) => void;
 }
 
@@ -1239,6 +1240,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
   verifiedDonations,
   expenses,
   onSelectPavtiAndOpen,
+  onShareWhatsApp,
   showToast,
 }) => {
   const [ledgerSection, setLedgerSection] = useState<'donations' | 'expenses'>('donations');
@@ -1722,6 +1724,33 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {onShareWhatsApp && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onShareWhatsApp(item);
+                        }}
+                        title={
+                          lang === 'mr'
+                            ? 'व्हॉट्सॲपवर पावती शेअर करा'
+                            : 'Share Pavti on WhatsApp'
+                        }
+                        aria-label={
+                          lang === 'mr'
+                            ? `${item.donorName} यांची पावती व्हॉट्सॲपवर शेअर करा`
+                            : `Share Pavti ${item.pavtiNumber} on WhatsApp`
+                        }
+                        className="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">
+                          share
+                        </span>
+                        <span className="hidden sm:inline">
+                          {lang === 'mr' ? 'व्हॉट्सॲप' : 'WhatsApp'}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {

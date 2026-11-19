@@ -127,18 +127,19 @@ function triggerPdfDownload(blob: Blob, fileName: string) {
 }
 
 /**
- * Generates and downloads an Official Verified Digital Pavti as a real A4 PDF file (`Pavti_SSGM-2026-XXXX.pdf`).
+ * Generates an Official Verified Digital Pavti as an A4 PDF Blob + File (`Pavti_ASVMM-2026-XXXX.pdf`)
+ * so both direct downloads and WhatsApp native file sharing use the exact same verified PDF.
  */
-export function downloadOfficialPavtiPdf(
+export function generateOfficialPavtiPdf(
   pavti: PublicDonation,
   mandalConfig: MandalConfig,
   lang: Language
-): void {
+): { blob: Blob; file: File; fileName: string } | null {
   const canvas = document.createElement('canvas');
   canvas.width = 1240;
   canvas.height = 1754;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
 
   const fontStack = '"Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
 
@@ -431,7 +432,22 @@ export function downloadOfficialPavtiPdf(
   ctx.restore();
 
   const pdfBlob = buildPdfFromJpegCanvas(canvas);
-  triggerPdfDownload(pdfBlob, `Pavti_${displayPavtiNo}.pdf`);
+  const fileName = `Pavti_${displayPavtiNo}.pdf`;
+  const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+  return { blob: pdfBlob, file, fileName };
+}
+
+/**
+ * Generates and downloads an Official Verified Digital Pavti as a real A4 PDF file (`Pavti_ASVMM-2026-XXXX.pdf`).
+ */
+export function downloadOfficialPavtiPdf(
+  pavti: PublicDonation,
+  mandalConfig: MandalConfig,
+  lang: Language
+): void {
+  const generated = generateOfficialPavtiPdf(pavti, mandalConfig, lang);
+  if (!generated) return;
+  triggerPdfDownload(generated.blob, generated.fileName);
 }
 
 /**

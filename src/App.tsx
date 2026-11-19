@@ -72,6 +72,8 @@ import {
 } from './components/PendingAndAdminView';
 import { FeedbackView } from './components/FeedbackView';
 import { CashHandledListView } from './components/CashHandledListView';
+import { WhatsAppShareModal } from './components/WhatsAppShareModal';
+import { downloadOfficialPavtiPdf } from './utils/pdfGenerator';
 
 const ADMIN_LOGIN_EMAIL = (
   import.meta.env.VITE_ADMIN_LOGIN_EMAIL ||
@@ -146,6 +148,13 @@ export default function App() {
     sha256Hash: string;
   } | null>(null);
 
+  // Shared WhatsApp Pavti Share modal state
+  const [whatsAppShareTarget, setWhatsAppShareTarget] = useState<{
+    pavti: PublicDonation;
+    phone: string;
+  } | null>(null);
+  const deepLinkHandledRef = React.useRef<boolean>(false);
+
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -155,6 +164,84 @@ export default function App() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3500);
   };
+
+  const resolveDonorPhoneForPavti = (pavti: PublicDonation): string => {
+    const direct = (pavti.phone || '').trim();
+    if (direct && !direct.toUpperCase().startsWith('N/A')) {
+      return direct;
+    }
+    const targetNo = normalizePavtiPrefix(pavti.pavtiNumber || '').toUpperCase();
+    const matchedSubmission = submissions.find(
+      (sub) => normalizePavtiPrefix(sub.pavtiNumber || '').toUpperCase() === targetNo
+    );
+    const subPhone = (matchedSubmission?.phone || '').trim();
+    if (subPhone && !subPhone.toUpperCase().startsWith('N/A')) {
+      return subPhone;
+    }
+    return '';
+  };
+
+  const handleOpenWhatsAppShare = (pavti: PublicDonation) => {
+    const resolvedPhone = resolveDonorPhoneForPavti(pavti);
+    setWhatsAppShareTarget({
+      pavti: { ...pavti, phone: resolvedPhone || pavti.phone },
+      phone: resolvedPhone,
+    });
+  };
+
+  // Support direct WhatsApp receipt deep links: /?pavti=ASVMM-2026-1001&download=pdf
+  useEffect(() => {
+    if (deepLinkHandledRef.current || !publicDataReady) return;
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const rawPavtiParam = (params.get('pavti') || '').trim();
+    if (!rawPavtiParam) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+
+    const normalizedTarget = normalizePavtiPrefix(rawPavtiParam).toUpperCase();
+    const matched = verifiedDonations.find(
+      (item) => normalizePavtiPrefix(item.pavtiNumber || '').toUpperCase() === normalizedTarget
+    );
+
+    deepLinkHandledRef.current = true;
+    const shouldAutoDownload = params.get('download') === 'pdf';
+
+    // Clean query string so refreshing does not repeatedly re-trigger downloads
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+    } catch {
+      // Ignore history API restrictions
+    }
+
+    if (matched) {
+      setSelectedPavti(matched);
+      setActiveTab('digital_pavti');
+      if (shouldAutoDownload) {
+        const resolvedPhone = resolveDonorPhoneForPavti(matched);
+        setTimeout(() => {
+          downloadOfficialPavtiPdf(
+            { ...matched, phone: resolvedPhone || matched.phone },
+            mandalConfig,
+            lang
+          );
+          showToast(
+            lang === 'mr'
+              ? `पावती #${normalizePavtiPrefix(matched.pavtiNumber)} उघडली व PDF डाउनलोड सुरू झाले!`
+              : `Receipt #${normalizePavtiPrefix(matched.pavtiNumber)} opened & PDF download started!`
+          );
+        }, 250);
+      }
+    } else {
+      showToast(
+        lang === 'mr'
+          ? `पावती #${rawPavtiParam} प्रमाणित यादीत आढळली नाही.`
+          : `Receipt #${rawPavtiParam} was not found in verified receipts.`
+      );
+    }
+  }, [publicDataReady, verifiedDonations, mandalConfig, lang]);
 
   // Persist recentSubmission in localStorage so devotee can track verification across reloads
   useEffect(() => {
@@ -1600,6 +1687,7 @@ export default function App() {
             submissions={submissions}
             selectedPavti={selectedPavti}
             onSelectPavti={setSelectedPavti}
+            onShareWhatsApp={handleOpenWhatsAppShare}
             onNavigate={setActiveTab}
             showToast={showToast}
           />
@@ -1632,6 +1720,7 @@ export default function App() {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
             }}
+            onShareWhatsApp={handleOpenWhatsAppShare}
             showToast={showToast}
           />
         )}
@@ -1838,6 +1927,18 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* WhatsApp Direct Pavti Share Modal */}
+      {whatsAppShareTarget && (
+        <WhatsAppShareModal
+          lang={lang}
+          mandalConfig={mandalConfig}
+          pavti={whatsAppShareTarget.pavti}
+          initialPhone={whatsAppShareTarget.phone}
+          onClose={() => setWhatsAppShareTarget(null)}
+          showToast={showToast}
+        />
       )}
 
       {/* Toast Notification */}

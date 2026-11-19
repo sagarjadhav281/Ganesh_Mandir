@@ -29,6 +29,7 @@ interface DigitalPavtiProps {
   submissions?: DonationSubmission[];
   selectedPavti: PublicDonation | null;
   onSelectPavti: (pavti: PublicDonation) => void;
+  onShareWhatsApp?: (pavti: PublicDonation) => void;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
 }
@@ -45,6 +46,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   submissions = [],
   selectedPavti,
   onSelectPavti,
+  onShareWhatsApp,
   onNavigate,
   showToast,
 }) => {
@@ -272,14 +274,23 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
 
             <button
               type="button"
-              onClick={handleShareWhatsAppText}
-              className="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => {
+                if (onShareWhatsApp) {
+                  onShareWhatsApp({
+                    ...activePavti,
+                    phone: activePavtiPhone || activePavti.phone,
+                  });
+                } else {
+                  void handleShareWhatsAppText();
+                }
+              }}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
             >
               <span className="material-symbols-outlined text-[18px]">share</span>
               <span>
                 {lang === 'mr'
-                  ? 'व्हॉट्सॲप मजकूर कॉपी करा'
-                  : 'Copy Verified Summary for WhatsApp'}
+                  ? 'व्हॉट्सॲपवर पावती शेअर करा'
+                  : 'Share Pavti on WhatsApp'}
               </span>
             </button>
           </div>
