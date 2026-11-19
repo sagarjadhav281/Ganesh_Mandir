@@ -14,6 +14,8 @@ import {
   generateQrMatrix,
   generateUniquePavtiNumber,
   getFestivalYearAscii,
+  getTodayDateInputValue,
+  formatDonationDateDisplay,
 } from '../utils/helpers';
 import {
   downloadOfficialPavtiPdf,
@@ -102,11 +104,13 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
 
   const handleShareWhatsAppText = async () => {
     if (!activePavti) return;
+    const formattedDate = formatDonationDateDisplay(activePavti.donationDate);
     const text =
       lang === 'mr'
         ? `🙏 *${mandalConfig.mandalNameMr}* (${mandalConfig.festivalYear})\n` +
           `✅ *अधिकृत प्रमाणित डिजिटल पावती*\n` +
           `पावती क्र.: #${activePavti.pavtiNumber}\n` +
+          (formattedDate ? `दिनांक: ${formattedDate}\n` : '') +
           `देणगीदार: ${activePavti.donorName}\n` +
           (activePavti.amount > 0
             ? `प्रमाणित रक्कम: ${formatINR(activePavti.amount, 'mr')} (${amountToWords(
@@ -121,6 +125,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
         : `🙏 *${mandalConfig.mandalNameEn}* (${mandalConfig.festivalYear})\n` +
           `✅ *Official Verified Digital Pavti*\n` +
           `Receipt No: #${activePavti.pavtiNumber}\n` +
+          (formattedDate ? `Date: ${formattedDate}\n` : '') +
           `Donor: ${activePavti.donorName}\n` +
           `Verified Amount: ${formatINR(activePavti.amount, 'en')}\n` +
           `Verified By: ${activePavti.verifiedBy}`;
@@ -342,6 +347,17 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                     #{activePavti.pavtiNumber}
                   </span>
                 </div>
+
+                {activePavti.donationDate && (
+                  <div>
+                    <span className="text-xs text-[#5a4138] block">
+                      {lang === 'mr' ? 'दिनांक / तारीख' : 'Date'}
+                    </span>
+                    <span className="font-mono text-sm font-extrabold text-[#171c23]">
+                      {formatDonationDateDisplay(activePavti.donationDate)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="text-right">
                   <span className="text-xs text-[#5a4138] block">
@@ -670,6 +686,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [gotra, setGotra] = useState('');
+  const [donationDate, setDonationDate] = useState<string>(() => getTodayDateInputValue());
   const donationPurposes = useMemo(
     () => parseDonationPurposes(mandalConfig.donationPurposes),
     [mandalConfig.donationPurposes]
@@ -846,6 +863,15 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
       return;
     }
 
+    if (!donationDate.trim()) {
+      showToast(
+        lang === 'mr'
+          ? 'कृपया देणगीचा दिनांक / तारीख निवडा.'
+          : 'Please select the donation date.'
+      );
+      return;
+    }
+
     if (donationType !== 'monetary' && inKindItemName.trim().length < 2) {
       showToast(
         lang === 'mr'
@@ -929,6 +955,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           phone: phone.trim() || 'N/A-PLEDGE',
           gotra: gotra.trim(),
           donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
+          donationDate: donationDate.trim(),
           publicDisplayConsent: true,
           donationType,
           paymentMode: 'pledge',
@@ -960,6 +987,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         setAddress('');
         setPhone('');
         setGotra('');
+        setDonationDate(getTodayDateInputValue());
         setReceiptPaymentOption('');
         setCashHandedToMember('');
         setDueDate('');
@@ -979,6 +1007,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
             phone: phone.trim() || 'N/A-COUNTER',
             gotra: gotra.trim(),
             donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
+            donationDate: donationDate.trim(),
             publicDisplayConsent: true,
             donationType,
             paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
@@ -1019,6 +1048,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
           setAddress('');
           setPhone('');
           setGotra('');
+          setDonationDate(getTodayDateInputValue());
           setReceiptPaymentOption('');
           setCashHandedToMember('');
           setDueDate('');
@@ -1044,6 +1074,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
         phone: phone.trim() || 'N/A-COUNTER',
         gotra: gotra.trim(),
         donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
+        donationDate: donationDate.trim(),
         publicDisplayConsent: true,
         donationType,
         paymentMode: donationType === 'in_kind' ? 'in_kind' : paymentMode,
@@ -1089,6 +1120,7 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
       setAddress('');
       setPhone('');
       setGotra('');
+      setDonationDate(getTodayDateInputValue());
       setReceiptPaymentOption('');
       setCashHandedToMember('');
       setDueDate('');
@@ -1319,6 +1351,24 @@ export const BlankAndCounterPavtiView: React.FC<BlankAndCounterProps> = ({
               </div>
 
               <div>
+                <label
+                  htmlFor="counter-donation-date"
+                  className="block text-xs font-bold text-[#5a4138] mb-1"
+                >
+                  {lang === 'mr' ? 'दिनांक / तारीख *' : 'Donation Date / तारीख *'}
+                </label>
+                <input
+                  id="counter-donation-date"
+                  type="date"
+                  required
+                  value={donationDate}
+                  aria-label={lang === 'mr' ? 'देणगी दिनांक / तारीख' : 'Donation Date'}
+                  onChange={(e) => setDonationDate(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border border-[#e2d9cc] text-sm font-medium focus:outline-none focus:border-[#e65100]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <div className="flex items-center justify-between mb-1">
                   <label
                     htmlFor="counter-donate-for-purpose"

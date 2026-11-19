@@ -45,6 +45,7 @@ export interface DonationSubmission {
   phone: string;
   gotra: string;
   donationPurpose?: string;
+  donationDate?: string;
   publicDisplayConsent?: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';
   paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind' | 'pledge';
@@ -82,6 +83,7 @@ export interface DonationTracking {
   pavtiNumber: string;
   donorName: string;
   donationPurpose?: string;
+  donationDate?: string;
   amount: number;
   allocPooja: number;
   allocPrasad: number;
@@ -144,6 +146,7 @@ export interface PublicDonation {
   phone?: string;
   gotra: string;
   donationPurpose?: string;
+  donationDate?: string;
   publicDisplayConsent?: boolean;
   donationType: 'monetary' | 'in_kind' | 'combined';
   paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind';

@@ -513,6 +513,7 @@ export default function App() {
       pavtiNumber: pendingRefNo,
       donorName: submissionData.donorName,
       donationPurpose: submissionData.donationPurpose || '',
+      donationDate: submissionData.donationDate || '',
       amount: submissionData.amount,
       allocPooja: submissionData.allocPooja,
       allocPrasad: submissionData.allocPrasad,

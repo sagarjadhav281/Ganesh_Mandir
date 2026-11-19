@@ -19,6 +19,7 @@ import {
   compressImageFile,
   computeTrackingTokenHash,
   getFestivalYearAscii,
+  getTodayDateInputValue,
 } from '../utils/helpers';
 
 interface DonateFlowProps {
@@ -121,6 +122,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [gotra, setGotra] = useState('');
+  const [donationDate, setDonationDate] = useState<string>(() => getTodayDateInputValue());
 
   const donationPurposes = useMemo(
     () => parseDonationPurposes(mandalConfig.donationPurposes),
@@ -284,6 +286,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
   const isNameValid = donorName.trim().length >= 2;
   const isAddressValid = address.trim().length >= 2;
   const isPhoneValid = cleanPhoneDigits.length >= 10 && cleanPhoneDigits.length <= 13;
+  const isDonationDateValid = donationDate.trim().length > 0;
   const isAmountValid =
     toPaise(amount) !== null &&
     toPaise(totalAmount) !== null &&
@@ -509,6 +512,15 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
       return;
     }
 
+    if (!isDonationDateValid) {
+      setErrorMsg(
+        lang === 'mr'
+          ? 'कृपया देणगीचा दिनांक / तारीख निवडा.'
+          : 'Please select the donation date.'
+      );
+      return;
+    }
+
     if (!isAmountValid) {
       setErrorMsg(
         lang === 'mr'
@@ -547,6 +559,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
         phone: phone.trim(),
         gotra: gotra.trim(),
         donationPurpose: donationPurpose.trim() || donationPurposes[0] || 'Ganesh Utsav',
+        donationDate: donationDate.trim(),
         publicDisplayConsent: true,
         donationType: 'monetary' as const,
         paymentMode: 'upi_qr' as const,
@@ -795,7 +808,7 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                 )}
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <div className="flex items-center justify-between mb-1">
                   <label
                     htmlFor="donate-for-purpose"
@@ -835,70 +848,100 @@ export const DonateFlowView: React.FC<DonateFlowProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
 
-                {isAdmin && onSaveMandalConfig && showManagePurposes && (
-                  <div className="mt-2 p-3.5 rounded-xl bg-[#fff8e1] border border-[#efc982] space-y-2.5">
-                    <div className="text-xs font-bold text-[#802a00]">
-                      {lang === 'mr'
-                        ? 'देणगीचे उद्दिष्ट / उत्सव व्यवस्थापन (जोडा किंवा हटवा):'
-                        : 'Manage Donate For Purposes (Add or Delete):'}
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={newPurposeInput}
-                        onChange={(e) => setNewPurposeInput(e.target.value)}
-                        placeholder={
-                          lang === 'mr'
-                            ? 'नवीन उत्सव / उपक्रमाचे नाव लिहा...'
-                            : 'Enter new purpose (e.g., Ganesh Utsav)...'
-                        }
-                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#d8c7b2] text-xs font-medium"
-                      />
-                      <button
-                        type="button"
-                        disabled={isSavingPurposes}
-                        onClick={() => {
-                          const trimmed = newPurposeInput.replace(/,/g, ' ').trim();
-                          if (!trimmed) return;
-                          if (donationPurposes.includes(trimmed)) {
-                            setNewPurposeInput('');
-                            return;
-                          }
-                          const next = [...donationPurposes, trimmed];
-                          setNewPurposeInput('');
-                          setDonationPurpose(trimmed);
-                          void handleSavePurposesList(next);
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#a43700] hover:bg-[#8a2e00] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
-                      >
-                        {lang === 'mr' ? '+ जोडा' : '+ Add Purpose'}
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {donationPurposes.map((purpose, idx) => (
-                        <span
-                          key={`${purpose}-${idx}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#d8c7b2] text-xs font-semibold text-[#171c23]"
-                        >
-                          <span>{formatDonationPurposeLabel(purpose, lang)}</span>
-                          <button
-                            type="button"
-                            disabled={isSavingPurposes || donationPurposes.length <= 1}
-                            onClick={() => {
-                              const next = donationPurposes.filter((_, i) => i !== idx);
-                              void handleSavePurposesList(next);
-                            }}
-                            className="px-1.5 py-0.5 rounded bg-[#ffdad6]/70 hover:bg-[#ffdad6] text-[#ba1a1a] text-[10px] font-bold disabled:opacity-40 cursor-pointer"
-                          >
-                            {lang === 'mr' ? 'हटवा' : 'Delete'}
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+              <div>
+                <label
+                  htmlFor="donate-date"
+                  className="block text-xs font-bold text-[#5a4138] mb-1"
+                >
+                  {lang === 'mr' ? 'दिनांक / तारीख *' : 'Donation Date / तारीख *'}
+                </label>
+                <input
+                  id="donate-date"
+                  type="date"
+                  required
+                  value={donationDate}
+                  aria-label={lang === 'mr' ? 'देणगी दिनांक / तारीख' : 'Donation Date'}
+                  aria-invalid={attemptedSubmit && !isDonationDateValid}
+                  onChange={(e) => setDonationDate(e.target.value)}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#fcfbf7] border text-sm font-medium focus:outline-none ${
+                    attemptedSubmit && !isDonationDateValid
+                      ? 'border-[#ba1a1a] bg-[#ffdad6]/20'
+                      : 'border-[#e2d9cc] focus:border-[#e65100]'
+                  }`}
+                />
+                {attemptedSubmit && !isDonationDateValid && (
+                  <p className="text-[11px] font-bold text-[#ba1a1a] mt-1">
+                    {lang === 'mr'
+                      ? 'कृपया देणगीचा दिनांक / तारीख निवडा.'
+                      : 'Please select a valid donation date.'}
+                  </p>
                 )}
               </div>
+
+              {isAdmin && onSaveMandalConfig && showManagePurposes && (
+                <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#fff8e1] border border-[#efc982] space-y-2.5">
+                  <div className="text-xs font-bold text-[#802a00]">
+                    {lang === 'mr'
+                      ? 'देणगीचे उद्दिष्ट / उत्सव व्यवस्थापन (जोडा किंवा हटवा):'
+                      : 'Manage Donate For Purposes (Add or Delete):'}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={newPurposeInput}
+                      onChange={(e) => setNewPurposeInput(e.target.value)}
+                      placeholder={
+                        lang === 'mr'
+                          ? 'नवीन उत्सव / उपक्रमाचे नाव लिहा...'
+                          : 'Enter new purpose (e.g., Ganesh Utsav)...'
+                      }
+                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#d8c7b2] text-xs font-medium"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSavingPurposes}
+                      onClick={() => {
+                        const trimmed = newPurposeInput.replace(/,/g, ' ').trim();
+                        if (!trimmed) return;
+                        if (donationPurposes.includes(trimmed)) {
+                          setNewPurposeInput('');
+                          return;
+                        }
+                        const next = [...donationPurposes, trimmed];
+                        setNewPurposeInput('');
+                        setDonationPurpose(trimmed);
+                        void handleSavePurposesList(next);
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#a43700] hover:bg-[#8a2e00] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      {lang === 'mr' ? '+ जोडा' : '+ Add Purpose'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {donationPurposes.map((purpose, idx) => (
+                      <span
+                        key={`${purpose}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#d8c7b2] text-xs font-semibold text-[#171c23]"
+                      >
+                        <span>{formatDonationPurposeLabel(purpose, lang)}</span>
+                        <button
+                          type="button"
+                          disabled={isSavingPurposes || donationPurposes.length <= 1}
+                          onClick={() => {
+                            const next = donationPurposes.filter((_, i) => i !== idx);
+                            void handleSavePurposesList(next);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-[#ffdad6]/70 hover:bg-[#ffdad6] text-[#ba1a1a] text-[10px] font-bold disabled:opacity-40 cursor-pointer"
+                        >
+                          {lang === 'mr' ? 'हटवा' : 'Delete'}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

@@ -40,6 +40,30 @@ export function getFestivalYearAscii(festivalYear?: string): string {
   return match ? match[1] : '2026';
 }
 
+/**
+ * Returns the current local date in YYYY-MM-DD format for HTML <input type="date">.
+ */
+export function getTodayDateInputValue(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Formats an ISO YYYY-MM-DD donation date as DD/MM/YYYY for receipt and PDF display.
+ */
+export function formatDonationDateDisplay(dateStr?: string): string {
+  const clean = String(dateStr || '').trim();
+  if (!clean) return '';
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return clean;
+}
+
 export function amountToWords(amount: number, lang: Language): string {
   const n = Math.round(amount || 0);
   if (n <= 0) {
