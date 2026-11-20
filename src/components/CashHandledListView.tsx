@@ -6,7 +6,11 @@ import {
   MandalConfig,
   PublicDonation,
 } from '../types';
-import { formatINR } from '../utils/helpers';
+import {
+  formatINR,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
+} from '../utils/helpers';
 
 interface CashHandledListViewProps {
   lang: Language;
@@ -16,6 +20,7 @@ interface CashHandledListViewProps {
   isAdmin: boolean;
   onSaveMandalConfig: (updated: MandalConfig) => Promise<void>;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onEditReceipt?: (target: { pavti?: PublicDonation; submission?: DonationSubmission }) => void;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
 }
@@ -73,6 +78,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
   isAdmin,
   onSaveMandalConfig,
   onSelectPavtiAndOpen,
+  onEditReceipt,
   onNavigate,
   showToast,
 }) => {
@@ -469,7 +475,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
             {lang === 'mr' ? 'अधिकृत रोख संकलक' : 'Authorized Cash Collectors'}
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-[#171c23] mt-1">
-            {authorizedCollectors.length}
+            {formatDigitsForLang(authorizedCollectors.length, lang)}
           </div>
           <div className="text-[11px] text-[#5a4138] mt-0.5">
             {lang === 'mr' ? 'सक्रिय संकलक सभासद' : 'Active collector members'}
@@ -485,7 +491,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           </div>
           <div className="text-[11px] text-[#5a4138] mt-0.5">
             {lang === 'mr'
-              ? `${cashVerifiedDonations.length} प्रमाणित रोख पावत्या`
+              ? `${formatDigitsForLang(cashVerifiedDonations.length, lang)} प्रमाणित रोख पावत्या`
               : `${cashVerifiedDonations.length} verified cash receipts`}
           </div>
         </div>
@@ -499,7 +505,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           </div>
           <div className="text-[11px] text-[#5a4138] mt-0.5">
             {lang === 'mr'
-              ? `${cashPendingSubmissions.length} पावत्या पडताळणीच्या प्रतीक्षेत`
+              ? `${formatDigitsForLang(cashPendingSubmissions.length, lang)} पावत्या पडताळणीच्या प्रतीक्षेत`
               : `${cashPendingSubmissions.length} entries awaiting verification`}
           </div>
         </div>
@@ -917,7 +923,7 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                       className="hover:bg-[#fffaf0] transition-colors"
                     >
                       <td className="py-3 px-4 font-mono tabular-nums text-xs font-bold text-[#a43700]">
-                        #{donation.pavtiNumber}
+                        #{formatPavtiNumberForLang(donation.pavtiNumber, lang)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#171c23]">
                         {donation.donorName}
@@ -929,13 +935,25 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
                         {formatINR(donation.amount, lang)}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onSelectPavtiAndOpen(donation)}
-                          className="min-h-[34px] px-3 py-1 rounded-lg bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#9c3d08] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          {lang === 'mr' ? 'पावती पहा' : 'View Pavti'}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {isAdmin && onEditReceipt && (
+                            <button
+                              type="button"
+                              onClick={() => onEditReceipt({ pavti: donation })}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#fcfbf7] hover:bg-[#fff0d6] border border-[#efc982] text-[#802a00] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">edit</span>
+                              <span>{lang === 'mr' ? 'संपादित करा' : 'Edit'}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onSelectPavtiAndOpen(donation)}
+                            className="min-h-[34px] px-3 py-1 rounded-lg bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#9c3d08] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {lang === 'mr' ? 'पावती पहा' : 'View Pavti'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -945,6 +963,63 @@ export const CashHandledListView: React.FC<CashHandledListViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Pending Cash Submissions (Admin-only editable list if any exist) */}
+      {isAdmin && cashPendingSubmissions.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#efe8dc] overflow-hidden">
+          <div className="p-5 border-b border-[#efe8dc]">
+            <h2 className="text-base font-extrabold text-[#171c23]">
+              {lang === 'mr'
+                ? 'प्रलंबित रोख पावत्या (पडताळणी बाकी)'
+                : 'Pending Cash Receipts (Awaiting Verification)'}
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#fcfbf7] border-b border-[#efe8dc] text-[11px] font-extrabold text-[#5a4138]">
+                  <th className="py-3 px-4">{lang === 'mr' ? 'पावती क्र.' : 'Receipt No.'}</th>
+                  <th className="py-3 px-4">{lang === 'mr' ? 'देणगीदाराचे नाव' : 'Donor Name'}</th>
+                  <th className="py-3 px-4">{lang === 'mr' ? 'रोख संकलक' : 'Collector'}</th>
+                  <th className="py-3 px-4 text-right">{lang === 'mr' ? 'रक्कम (₹)' : 'Amount (₹)'}</th>
+                  <th className="py-3 px-4 text-right">{lang === 'mr' ? 'कृती' : 'Action'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#efe8dc] text-sm">
+                {cashPendingSubmissions.map((sub) => {
+                  const collectorName =
+                    extractCollectorFromNote(sub.adminNote, sub.verifiedBy, sub.utrReference) ||
+                    (lang === 'mr' ? 'अवर्गीकृत संकलक' : 'Unassigned Collector');
+                  return (
+                    <tr key={sub.id} className="hover:bg-[#fffaf0] transition-colors">
+                      <td className="py-3 px-4 font-mono tabular-nums text-xs font-bold text-[#a43700]">
+                        #{formatPavtiNumberForLang(sub.pavtiNumber, lang)}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[#171c23]">{sub.donorName}</td>
+                      <td className="py-3 px-4 text-xs text-[#5a4138]">{collectorName}</td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#d97706]">
+                        {formatINR(sub.amount, lang)}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {onEditReceipt && (
+                          <button
+                            type="button"
+                            onClick={() => onEditReceipt({ submission: sub })}
+                            className="min-h-[34px] px-3 py-1 rounded-lg bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-[#802a00] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                            <span>{lang === 'mr' ? 'संपादित करा' : 'Edit'}</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

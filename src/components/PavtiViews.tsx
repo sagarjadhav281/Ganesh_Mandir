@@ -16,6 +16,8 @@ import {
   getFestivalYearAscii,
   getTodayDateInputValue,
   formatDonationDateDisplay,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
 } from '../utils/helpers';
 import {
   downloadOfficialPavtiPdf,
@@ -28,10 +30,12 @@ interface DigitalPavtiProps {
   verifiedDonations: PublicDonation[];
   submissions?: DonationSubmission[];
   selectedPavti: PublicDonation | null;
+  isAdmin?: boolean;
   isGlobalFilterActive?: boolean;
   activeFilterSummary?: string;
   onResetGlobalFilters?: () => void;
   onSelectPavti: (pavti: PublicDonation) => void;
+  onEditReceipt?: (target: { pavti?: PublicDonation; submission?: DonationSubmission }) => void;
   onShareWhatsApp?: (pavti: PublicDonation) => void;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
@@ -48,10 +52,12 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   verifiedDonations,
   submissions = [],
   selectedPavti,
+  isAdmin = false,
   isGlobalFilterActive = false,
   activeFilterSummary = '',
   onResetGlobalFilters,
   onSelectPavti,
+  onEditReceipt,
   onShareWhatsApp,
   onNavigate,
   showToast,
@@ -91,10 +97,11 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
       mandalConfig,
       lang
     );
+    const displayNo = formatPavtiNumberForLang(activePavti.pavtiNumber, lang);
     showToast(
       lang === 'mr'
-        ? `अधिकृत डिजिटल पावती #${activePavti.pavtiNumber}.pdf डाउनलोड झाली!`
-        : `Official Digital Pavti #${activePavti.pavtiNumber}.pdf downloaded!`
+        ? `अधिकृत डिजिटल पावती #${displayNo}.pdf डाउनलोड झाली!`
+        : `Official Digital Pavti #${displayNo}.pdf downloaded!`
     );
   };
 
@@ -104,12 +111,14 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
 
   const handleShareWhatsAppText = async () => {
     if (!activePavti) return;
-    const formattedDate = formatDonationDateDisplay(activePavti.donationDate);
+    const formattedDate = formatDonationDateDisplay(activePavti.donationDate, lang);
+    const formattedNo = formatPavtiNumberForLang(activePavti.pavtiNumber, lang);
+    const formattedYear = formatDigitsForLang(mandalConfig.festivalYear, lang);
     const text =
       lang === 'mr'
-        ? `🙏 *${mandalConfig.mandalNameMr}* (${mandalConfig.festivalYear})\n` +
+        ? `🙏 *${mandalConfig.mandalNameMr}* (${formattedYear})\n` +
           `✅ *अधिकृत प्रमाणित डिजिटल पावती*\n` +
-          `पावती क्र.: #${activePavti.pavtiNumber}\n` +
+          `पावती क्र.: #${formattedNo}\n` +
           (formattedDate ? `दिनांक: ${formattedDate}\n` : '') +
           `देणगीदार: ${activePavti.donorName}\n` +
           (activePavti.amount > 0
@@ -122,9 +131,9 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             ? `वस्तू देणगी: ${activePavti.inKindItemName} (${activePavti.inKindQuantity})\n`
             : '') +
           `पडताळणी: ${activePavti.verifiedBy}\n|| गणपती बाप्पा मोरया ||`
-        : `🙏 *${mandalConfig.mandalNameEn}* (${mandalConfig.festivalYear})\n` +
+        : `🙏 *${mandalConfig.mandalNameEn}* (${formattedYear})\n` +
           `✅ *Official Verified Digital Pavti*\n` +
-          `Receipt No: #${activePavti.pavtiNumber}\n` +
+          `Receipt No: #${formattedNo}\n` +
           (formattedDate ? `Date: ${formattedDate}\n` : '') +
           `Donor: ${activePavti.donorName}\n` +
           `Verified Amount: ${formatINR(activePavti.amount, 'en')}\n` +
@@ -205,7 +214,8 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   : 'Verified Digital Pavtis'}
               </h3>
               <span className="text-xs font-bold text-emerald-700">
-                {verifiedDonations.length} {lang === 'mr' ? 'पावत्या' : 'Receipts'}
+                {formatDigitsForLang(verifiedDonations.length, lang)}{' '}
+                {lang === 'mr' ? 'पावत्या' : 'Receipts'}
               </span>
             </div>
 
@@ -213,22 +223,52 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               {verifiedDonations.map((item) => {
                 const isSelected = item.id === activePavti.id;
                 const itemPhone = resolvePavtiPhone(item);
+                const formattedItemNo = formatPavtiNumberForLang(item.pavtiNumber, lang);
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
                     onClick={() => onSelectPavti(item)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectPavti(item);
+                      }
+                    }}
                     className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-[#fff8e1] border-[#e65100] shadow-2xs'
                         : 'bg-[#fcfbf7] border-[#e4d8c5] hover:bg-white'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#5a4138]">
-                      <span>#{item.pavtiNumber}</span>
-                      <span className="text-emerald-700 font-bold">
-                        {lang === 'mr' ? '✓ प्रमाणित' : '✓ VERIFIED'}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#5a4138]">
+                      <span className="truncate">#{formattedItemNo}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-emerald-700 font-bold">
+                          {lang === 'mr' ? '✓ प्रमाणित' : '✓ VERIFIED'}
+                        </span>
+                        {isAdmin && onEditReceipt && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditReceipt({ pavti: item });
+                            }}
+                            title={lang === 'mr' ? 'पावती संपादित करा' : 'Edit Receipt'}
+                            aria-label={
+                              lang === 'mr'
+                                ? `पावती #${formattedItemNo} संपादित करा`
+                                : `Edit Receipt #${formattedItemNo}`
+                            }
+                            className="p-1 rounded-md bg-[#fff0d6] hover:bg-[#ffe0a8] text-[#802a00] border border-[#efc982] cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[13px] block">
+                              edit
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="font-bold text-xs text-[#171c23] truncate mt-0.5">
                       {item.donorName}
@@ -236,13 +276,15 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                     {itemPhone && (
                       <div className="text-[11px] font-mono text-[#5a4138] mt-0.5">
                         {lang === 'mr' ? 'मोबाईल क्र.: ' : 'Mobile: '}
-                        {itemPhone}
+                        {formatDigitsForLang(itemPhone, lang)}
                       </div>
                     )}
                     <div className="flex items-center justify-between mt-1">
                       <span className="text-[11px] text-[#5a4138]">
                         {item.paymentMode === 'upi_qr'
-                          ? 'UPI QR'
+                          ? lang === 'mr'
+                            ? 'यूपीआय क्यूआर'
+                            : 'UPI QR'
                           : item.paymentMode === 'cash'
                           ? lang === 'mr'
                             ? 'रोख'
@@ -261,14 +303,29 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                           : formatINR(item.amount, lang)}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Action Buttons: Real PDF Download, Print, WhatsApp Share */}
+          {/* Action Buttons: Admin Edit, Real PDF Download, Print, WhatsApp Share */}
           <div className="bg-white rounded-2xl p-4 border border-[#efe8dc] space-y-2.5">
+            {isAdmin && onEditReceipt && (
+              <button
+                type="button"
+                onClick={() => onEditReceipt({ pavti: activePavti })}
+                className="w-full py-2.5 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-[#802a00] font-extrabold text-xs flex items-center justify-center gap-2 shadow-2xs cursor-pointer transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">edit_note</span>
+                <span>
+                  {lang === 'mr'
+                    ? 'पावती संपादित करा (प्रशासक)'
+                    : 'Edit Receipt Details (Admin)'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleDownloadPdf}
@@ -279,8 +336,8 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               </span>
               <span>
                 {lang === 'mr'
-                  ? `पावती PDF फाईल डाउनलोड करा (Pavti_${activePavti.pavtiNumber}.pdf)`
-                  : `Download Official PDF (Pavti_${activePavti.pavtiNumber}.pdf)`}
+                  ? `पावती पीडीएफ डाउनलोड करा (#${formatPavtiNumberForLang(activePavti.pavtiNumber, lang)})`
+                  : `Download Official PDF (Pavti_${formatPavtiNumberForLang(activePavti.pavtiNumber, lang)}.pdf)`}
               </span>
             </button>
 
@@ -331,8 +388,14 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             <div className="bg-gradient-to-b from-[#a43700] to-[#c94600] text-white p-6 md:p-8 text-center space-y-2 border-b-4 border-[#feb300]">
               <div className="text-xs font-bold text-[#ffdeac] tracking-widest">
                 {lang === 'mr'
-                  ? `|| श्री गणेशाय नमः || • सार्वजनिक गणेशोत्सव ${mandalConfig.festivalYear}`
-                  : `|| Shri Ganeshaya Namah || • Sarvajanik Ganeshotsav ${mandalConfig.festivalYear}`}
+                  ? `|| श्री गणेशाय नमः || • ${formatDonationPurposeLabel(
+                      activePavti.donationPurpose || 'Ganesh Utsav',
+                      'mr'
+                    )} ${formatDigitsForLang(mandalConfig.festivalYear, 'mr')}`
+                  : `|| Shri Ganeshaya Namah || • ${formatDonationPurposeLabel(
+                      activePavti.donationPurpose || 'Ganesh Utsav',
+                      'en'
+                    )} ${formatDigitsForLang(mandalConfig.festivalYear, 'en')}`}
               </div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center justify-center gap-2.5">
                 <img
@@ -346,7 +409,8 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
               </h1>
               <p className="text-xs text-[#ffdbcf]">
                 {lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn} •{' '}
-                {lang === 'mr' ? 'नोंदणी क्र.:' : 'Reg. No.:'} {mandalConfig.regNumber}
+                {lang === 'mr' ? 'नोंदणी क्र.:' : 'Reg. No.:'}{' '}
+                {formatDigitsForLang(mandalConfig.regNumber, lang)}
               </p>
 
               <div className="pt-2 flex items-center justify-center gap-3 text-xs font-extrabold text-[#ffdeac]">
@@ -372,7 +436,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                     {lang === 'mr' ? 'अद्वितीय पावती क्रमांक' : 'Unique Receipt No.'}
                   </span>
                   <span className="font-mono text-base font-extrabold text-[#a43700]">
-                    #{activePavti.pavtiNumber}
+                    #{formatPavtiNumberForLang(activePavti.pavtiNumber, lang)}
                   </span>
                 </div>
 
@@ -382,7 +446,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                       {lang === 'mr' ? 'दिनांक / तारीख' : 'Date'}
                     </span>
                     <span className="font-mono text-sm font-extrabold text-[#171c23]">
-                      {formatDonationDateDisplay(activePavti.donationDate)}
+                      {formatDonationDateDisplay(activePavti.donationDate, lang)}
                     </span>
                   </div>
                 )}
@@ -394,7 +458,7 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   <span className="text-xs font-extrabold text-emerald-700">
                     {activePavti.paymentMode === 'upi_qr'
                       ? lang === 'mr'
-                        ? '✓ UPI QR (बँक स्टेटमेंट प्रमाणित)'
+                        ? '✓ यूपीआय क्यूआर (बँक स्टेटमेंट प्रमाणित)'
                         : '✓ UPI QR (Bank Statement Verified)'
                       : activePavti.paymentMode === 'cash'
                       ? lang === 'mr'
@@ -426,15 +490,16 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
                   {activePavtiPhone && (
                     <div className="text-xs font-mono font-bold text-[#5a4138]">
                       {lang === 'mr' ? 'मोबाईल क्र.: ' : 'Mobile No.: '}
-                      {activePavtiPhone}
+                      {formatDigitsForLang(activePavtiPhone, lang)}
                     </div>
                   )}
-                  {activePavti.donationPurpose && (
-                    <div className="text-xs font-bold text-[#a43700]">
-                      {lang === 'mr' ? 'देणगीचे उद्दिष्ट: ' : 'Donate For: '}
-                      {formatDonationPurposeLabel(activePavti.donationPurpose, lang)}
-                    </div>
-                  )}
+                  <div className="text-xs font-bold text-[#a43700]">
+                    {lang === 'mr' ? 'देणगीचे उद्दिष्ट / उत्सव: ' : 'Donation Purpose / Festival: '}
+                    {formatDonationPurposeLabel(
+                      activePavti.donationPurpose || 'Ganesh Utsav',
+                      lang
+                    )}
+                  </div>
                 </div>
 
                 {activePavti.miravnukSubType && (

@@ -825,7 +825,9 @@ export function registerPostgresRoutes(app: Express) {
       const operations = Array.isArray(req.body?.operations) ? req.body.operations : [];
       if (
         operations.some(
-          (op: any) => !admin && (!publicWrite.has(String(op.collection)) || Boolean(op.merge))
+          (op: any) =>
+            !admin &&
+            (op.type === 'delete' || !publicWrite.has(String(op.collection)) || Boolean(op.merge))
         )
       ) {
         return void res.status(403).json({ error: 'Forbidden' });
@@ -840,6 +842,11 @@ export function registerPostgresRoutes(app: Express) {
           if (!inserted.rowCount) {
             throw Object.assign(new Error('Document already exists'), { status: 409 });
           }
+        } else if (op.type === 'delete') {
+          await client.query(
+            'DELETE FROM app_documents WHERE collection=$1 AND id=$2',
+            [op.collection, op.id]
+          );
         } else {
           await client.query(
             `INSERT INTO app_documents(collection,id,data) VALUES($1,$2,$3::jsonb) ON CONFLICT(collection,id) DO UPDATE SET data=CASE WHEN $4 THEN app_documents.data||EXCLUDED.data ELSE EXCLUDED.data END,updated_at=NOW()`,

@@ -128,7 +128,8 @@ export interface AuditLogEntry {
     | 'SETTLE_PLEDGE'
     | 'PARTIAL_PLEDGE_PAYMENT'
     | 'RECORD_EXPENSE'
-    | 'UPDATE_EXPENSE_STATUS';
+    | 'UPDATE_EXPENSE_STATUS'
+    | 'EDIT_RECEIPT';
   previousStatus: string;
   newStatus: string;
   reason: string;
@@ -163,6 +164,41 @@ export interface PublicDonation {
   inKindCategory: 'none' | 'grains' | 'flowers' | 'pooja_silver' | 'other';
   verifiedBy: string;
   createdAt?: unknown;
+}
+
+export interface ReceiptEditTarget {
+  publicDonation?: PublicDonation | null;
+  submission?: DonationSubmission | null;
+}
+
+export interface ReceiptEditPayload {
+  pavtiNumber: string;
+  donorName: string;
+  address: string;
+  phone: string;
+  gotra: string;
+  publicDisplayConsent: boolean;
+  donationPurpose: string;
+  donationDate: string;
+  dueDate: string;
+  donationType: 'monetary' | 'in_kind' | 'combined';
+  paymentMode: 'upi_qr' | 'cash' | 'cheque' | 'in_kind' | 'pledge';
+  status: DonationSubmission['status'];
+  amount: number;
+  allocPooja: number;
+  allocPrasad: number;
+  allocCultural: number;
+  allocMandap: number;
+  allocMiravnuk: number;
+  miravnukSubType: string;
+  inKindItemName: string;
+  inKindQuantity: string;
+  inKindEstimatedValue: number;
+  inKindCategory: 'none' | 'grains' | 'flowers' | 'pooja_silver' | 'other';
+  utrReference: string;
+  verifiedBy: string;
+  adminNote: string;
+  editReason: string;
 }
 
 /**

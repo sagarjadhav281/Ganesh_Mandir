@@ -3,6 +3,7 @@ import {
   MandalConfig,
   PublicDonation,
   ExpenseRecord,
+  formatDonationPurposeLabel,
 } from '../types';
 import {
   formatINR,
@@ -12,6 +13,8 @@ import {
   getFestivalYearAscii,
   normalizePavtiPrefix,
   formatDonationDateDisplay,
+  formatDigitsForLang,
+  formatPavtiNumberForLang,
 } from './helpers';
 
 export function createOfficialPavtiVerificationPayload(pavti: PublicDonation): string {
@@ -164,7 +167,9 @@ export function generateOfficialPavtiPdf(
   ctx.font = `bold 24px ${fontStack}`;
   ctx.textAlign = 'center';
   ctx.fillText(
-    '|| श्री गणेशाय नमः ||   •   अधिकृत प्रमाणित वर्गणी पावती (OFFICIAL VERIFIED DIGITAL PAVTI)',
+    lang === 'mr'
+      ? '|| श्री गणेशाय नमः ||   •   अधिकृत प्रमाणित वर्गणी पावती'
+      : '|| Shree Ganeshay Namah ||   •   OFFICIAL VERIFIED DIGITAL PAVTI',
     canvas.width / 2,
     112
   );
@@ -191,10 +196,14 @@ export function generateOfficialPavtiPdf(
     ctx.fillText(headerTitle, canvas.width / 2, 172);
   }
 
+  const formattedRegNo = formatDigitsForLang(mandalConfig.regNumber, lang);
+  const formattedFestivalYear = formatDigitsForLang(mandalConfig.festivalYear, lang);
   ctx.fillStyle = '#FFDBCF';
   ctx.font = `600 22px ${fontStack}`;
   ctx.fillText(
-    `${lang === 'mr' ? mandalConfig.addressMr : mandalConfig.addressEn}  |  नोंदणी क्र.: ${mandalConfig.regNumber}  |  वर्ष: ${mandalConfig.festivalYear}`,
+    lang === 'mr'
+      ? `${mandalConfig.addressMr}  |  नोंदणी क्र.: ${formattedRegNo}  |  वर्ष: ${formattedFestivalYear}`
+      : `${mandalConfig.addressEn}  |  Reg. No.: ${formattedRegNo}  |  Year: ${formattedFestivalYear}`,
     canvas.width / 2,
     222
   );
@@ -205,7 +214,9 @@ export function generateOfficialPavtiPdf(
   ctx.fillStyle = '#281900';
   ctx.font = `800 21px ${fontStack}`;
   ctx.fillText(
-    '✓ खजिनदार बँक पडताळणी पूर्ण — १००% भक्तांची पसंती व व्यवहार सारांश प्रमाणित',
+    lang === 'mr'
+      ? '✓ खजिनदार पडताळणी पूर्ण — १००% भक्तांची पसंती व व्यवहार सारांश प्रमाणित'
+      : '✓ Treasurer Verification Complete — 100% Devotee Choice & Public Ledger Verified',
     canvas.width / 2,
     303
   );
@@ -218,93 +229,136 @@ export function generateOfficialPavtiPdf(
   ctx.lineWidth = 2;
   ctx.strokeRect(96, 355, canvas.width - 192, 130);
 
-  const displayPavtiNo = normalizePavtiPrefix(pavti.pavtiNumber);
+  const canonicalPavtiNo = normalizePavtiPrefix(pavti.pavtiNumber);
+  const displayPavtiNo = formatPavtiNumberForLang(canonicalPavtiNo, lang);
   ctx.fillStyle = '#5A4138';
   ctx.font = `bold 20px ${fontStack}`;
-  ctx.fillText('पावती क्रमांक (Receipt No.):', 126, 400);
+  ctx.fillText(lang === 'mr' ? 'पावती क्रमांक:' : 'Receipt Number:', 126, 400);
   ctx.fillStyle = '#A43700';
-  ctx.font = `800 32px monospace`;
+  ctx.font = `800 32px ${fontStack}`;
   ctx.fillText(`#${displayPavtiNo}`, 126, 448);
 
   const paymentLabel =
-    pavti.paymentMode === 'upi_qr'
-      ? 'UPI QR (बँक स्टेटमेंट प्रमाणित)'
+    lang === 'mr'
+      ? pavti.paymentMode === 'upi_qr'
+        ? 'UPI QR (बँक स्टेटमेंट प्रमाणित)'
+        : pavti.paymentMode === 'cash'
+        ? 'रोख जमा (प्रमाणित)'
+        : pavti.paymentMode === 'cheque'
+        ? 'धनादेश (प्रमाणित)'
+        : 'वस्तू / जिन्नस दान'
+      : pavti.paymentMode === 'upi_qr'
+      ? 'UPI QR (Bank Statement Verified)'
       : pavti.paymentMode === 'cash'
-      ? 'रोख जमा (Counter Cash Verified)'
+      ? 'Counter Cash (Verified)'
       : pavti.paymentMode === 'cheque'
-      ? 'धनादेश (Cheque Verified)'
-      : 'वस्तू / जिन्नस दान (In-Kind Seva)';
+      ? 'Cheque (Verified)'
+      : 'In-Kind Material Seva';
 
   ctx.fillStyle = '#5A4138';
   ctx.font = `bold 20px ${fontStack}`;
-  ctx.fillText('पेमेंट माध्यम (Payment Mode):', 640, 400);
+  ctx.fillText(lang === 'mr' ? 'पेमेंट माध्यम:' : 'Payment Mode:', 640, 400);
   ctx.fillStyle = '#065F46';
   ctx.font = `800 24px ${fontStack}`;
   ctx.fillText(paymentLabel, 640, 446);
 
   // Donor Details Section
   ctx.fillStyle = '#F8F5EE';
-  ctx.fillRect(96, 515, canvas.width - 192, 215);
+  ctx.fillRect(96, 515, canvas.width - 192, 225);
   ctx.strokeStyle = '#E4D8C5';
-  ctx.strokeRect(96, 515, canvas.width - 192, 215);
+  ctx.strokeRect(96, 515, canvas.width - 192, 225);
 
   ctx.fillStyle = '#5A4138';
   ctx.font = `bold 20px ${fontStack}`;
-  ctx.fillText('देणगीदाराचे नाव (Donor Name):', 126, 562);
+  ctx.fillText(lang === 'mr' ? 'देणगीदाराचे नाव:' : 'Donor Name:', 126, 558);
   ctx.fillStyle = '#171C23';
   ctx.font = `800 34px ${fontStack}`;
-  ctx.fillText(pavti.donorName, 126, 608);
+  ctx.fillText(pavti.donorName, 126, 602);
 
   ctx.fillStyle = '#5A4138';
-  ctx.font = `600 22px ${fontStack}`;
-  ctx.fillText(`पत्ता (Address): ${pavti.address}`, 126, 658);
-  const formattedDonationDate = formatDonationDateDisplay(pavti.donationDate);
+  ctx.font = `600 21px ${fontStack}`;
+  ctx.fillText(
+    lang === 'mr'
+      ? `पत्ता: ${formatDigitsForLang(pavti.address, 'mr')}`
+      : `Address: ${formatDigitsForLang(pavti.address, 'en')}`,
+    126,
+    648
+  );
+
+  const purposeLabel = formatDonationPurposeLabel(
+    pavti.donationPurpose || 'Ganesh Utsav',
+    lang
+  );
+  const formattedDonationDate = formatDonationDateDisplay(pavti.donationDate, lang);
   const phoneDisplay =
-    pavti.phone && !pavti.phone.startsWith('N/A')
-      ? `मोबाईल क्र. (Mobile No.): ${pavti.phone}`
+    pavti.phone && !pavti.phone.toUpperCase().startsWith('N/A')
+      ? lang === 'mr'
+        ? `मोबाईल क्र.: ${formatDigitsForLang(pavti.phone, 'mr')}`
+        : `Mobile No.: ${formatDigitsForLang(pavti.phone, 'en')}`
       : '';
   const dateDisplay = formattedDonationDate
-    ? `दिनांक (Date): ${formattedDonationDate}`
+    ? lang === 'mr'
+      ? `दिनांक: ${formattedDonationDate}`
+      : `Date: ${formattedDonationDate}`
     : '';
-  const subMetaLine = [phoneDisplay, dateDisplay].filter(Boolean).join('   |   ');
-  if (subMetaLine) {
-    ctx.fillText(subMetaLine, 126, 700);
+  const purposeDisplay =
+    lang === 'mr' ? `उद्दिष्ट / उत्सव: ${purposeLabel}` : `Purpose / Festival: ${purposeLabel}`;
+
+  const subMetaLine1 = [purposeDisplay, dateDisplay].filter(Boolean).join('   |   ');
+  ctx.fillText(subMetaLine1, 126, 686);
+
+  const gotraDisplay = pavti.gotra
+    ? lang === 'mr'
+      ? `गोत्र / संकल्प: ${pavti.gotra}`
+      : `Gotra / Sankalp: ${pavti.gotra}`
+    : '';
+  const subMetaLine2 = [phoneDisplay, gotraDisplay].filter(Boolean).join('   |   ');
+  if (subMetaLine2) {
+    ctx.fillText(subMetaLine2, 126, 722);
   }
 
   // Amount Highlight Card
   ctx.fillStyle = '#FFF8E1';
-  ctx.fillRect(96, 760, canvas.width - 192, 165);
+  ctx.fillRect(96, 765, canvas.width - 192, 160);
   ctx.strokeStyle = '#FEB300';
   ctx.lineWidth = 3;
-  ctx.strokeRect(96, 760, canvas.width - 192, 165);
+  ctx.strokeRect(96, 765, canvas.width - 192, 160);
 
   const isPureInKind = pavti.donationType === 'in_kind' && pavti.amount === 0;
   ctx.fillStyle = '#802A00';
   ctx.font = `bold 22px ${fontStack}`;
   ctx.fillText(
     isPureInKind
-      ? 'समर्पित वस्तू / जिन्नस देणगी (In-Kind Material Contribution):'
-      : 'एकूण प्रमाणित रोख / UPI देणगी रक्कम (Total Verified Monetary Amount):',
+      ? lang === 'mr'
+        ? 'समर्पित वस्तू / जिन्नस देणगी:'
+        : 'In-Kind Material Contribution:'
+      : lang === 'mr'
+      ? 'एकूण प्रमाणित रोख / UPI देणगी रक्कम:'
+      : 'Total Verified Monetary Donation:',
     126,
-    808
+    812
   );
 
   ctx.fillStyle = '#A43700';
-  ctx.font = `800 50px ${fontStack}`;
+  ctx.font = `800 48px ${fontStack}`;
   ctx.fillText(
     isPureInKind
-      ? `${pavti.inKindItemName} (${pavti.inKindQuantity})`
+      ? `${pavti.inKindItemName} (${formatDigitsForLang(pavti.inKindQuantity, lang)})`
       : formatINR(pavti.amount, lang),
     126,
     872
   );
 
   ctx.fillStyle = '#5A4138';
-  ctx.font = `bold 22px ${fontStack}`;
+  ctx.font = `bold 21px ${fontStack}`;
   ctx.fillText(
     isPureInKind
-      ? `अंदाजित मूल्य: ${formatINR(pavti.inKindEstimatedValue, lang)} (रोख शिल्लकमध्ये समाविष्ट नाही)`
-      : `अक्षरी (In Words): ${amountToWords(pavti.amount, lang)}`,
+      ? lang === 'mr'
+        ? `अंदाजित मूल्य: ${formatINR(pavti.inKindEstimatedValue, 'mr')} (रोख शिल्लकमध्ये समाविष्ट नाही)`
+        : `Estimated Value: ${formatINR(pavti.inKindEstimatedValue, 'en')} (Excluded from cash balance)`
+      : lang === 'mr'
+      ? `अक्षरी: ${amountToWords(pavti.amount, 'mr')}`
+      : `In Words: ${amountToWords(pavti.amount, 'en')}`,
     126,
     908
   );
@@ -313,21 +367,35 @@ export function generateOfficialPavtiPdf(
   ctx.fillStyle = '#171C23';
   ctx.font = `800 24px ${fontStack}`;
   ctx.fillText(
-    '१००% भक्तांची पसंती — सेवा निधी वाटप (Strict Seva Allocation Breakdown):',
+    lang === 'mr'
+      ? '१००% भक्तांची पसंती — सेवा निधी वर्गीकरण:'
+      : '100% Devotee Choice — Service Fund Classification:',
     96,
     975
   );
 
-  const allocations = [
-    { label: '१. श्रींची पूजा व आरती (Pooja & Aarti)', val: pavti.allocPooja },
-    { label: '२. महाप्रसाद व अन्नदान (Mahaprasad & Annadan)', val: pavti.allocPrasad },
-    { label: '३. सांस्कृतिक व स्पर्धा (Cultural Events)', val: pavti.allocCultural },
-    { label: '४. मंडप व रोषणाई (Mandap & Lighting)', val: pavti.allocMandap },
-    {
-      label: `५. मिरवणूक सोहळा (Miravnuk${pavti.miravnukSubType ? ` - ${pavti.miravnukSubType}` : ''})`,
-      val: pavti.allocMiravnuk,
-    },
-  ];
+  const allocations =
+    lang === 'mr'
+      ? [
+          { label: '१. श्रींची पूजा व आरती', val: pavti.allocPooja },
+          { label: '२. महाप्रसाद व अन्नदान', val: pavti.allocPrasad },
+          { label: '३. सांस्कृतिक कार्यक्रम व स्पर्धा', val: pavti.allocCultural },
+          { label: '४. मंडप व रोषणाई', val: pavti.allocMandap },
+          {
+            label: `५. मिरवणूक सोहळा${pavti.miravnukSubType ? ` (${pavti.miravnukSubType})` : ''}`,
+            val: pavti.allocMiravnuk,
+          },
+        ]
+      : [
+          { label: '1. Pooja & Aarti Seva', val: pavti.allocPooja },
+          { label: '2. Mahaprasad & Annadan', val: pavti.allocPrasad },
+          { label: '3. Cultural Events & Competitions', val: pavti.allocCultural },
+          { label: '4. Mandap & Lighting', val: pavti.allocMandap },
+          {
+            label: `5. Visarjan Miravnuk${pavti.miravnukSubType ? ` (${pavti.miravnukSubType})` : ''}`,
+            val: pavti.allocMiravnuk,
+          },
+        ];
 
   let rowY = 1000;
   allocations.forEach((row, idx) => {
@@ -358,10 +426,15 @@ export function generateOfficialPavtiPdf(
     ctx.fillStyle = '#065F46';
     ctx.font = `bold 21px ${fontStack}`;
     ctx.fillText(
-      `वस्तू देणगी नोंद: ${pavti.inKindItemName} — परिमाण: ${pavti.inKindQuantity} (अंदाजित मूल्य: ${formatINR(
-        pavti.inKindEstimatedValue,
-        lang
-      )})`,
+      lang === 'mr'
+        ? `वस्तू देणगी नोंद: ${pavti.inKindItemName} — परिमाण: ${formatDigitsForLang(
+            pavti.inKindQuantity,
+            'mr'
+          )} (अंदाजित मूल्य: ${formatINR(pavti.inKindEstimatedValue, 'mr')})`
+        : `In-Kind Item: ${pavti.inKindItemName} — Qty: ${formatDigitsForLang(
+            pavti.inKindQuantity,
+            'en'
+          )} (Est. Value: ${formatINR(pavti.inKindEstimatedValue, 'en')})`,
       122,
       rowY + 48
     );
@@ -375,7 +448,7 @@ export function generateOfficialPavtiPdf(
   ctx.strokeRect(96, footerY, canvas.width - 192, 240);
 
   // Draw standards-compliant ISO/IEC 18004 QR matrix (dynamic dimensions)
-  const qrPayload = `ASVMM-VERIFIED|PAVTI:${displayPavtiNo}|DONOR:${pavti.donorName}|AMT:${pavti.amount}`;
+  const qrPayload = `ASVMM-VERIFIED|PAVTI:${canonicalPavtiNo}|DONOR:${pavti.donorName}|AMT:${pavti.amount}`;
   const qrMatrix = generateQrMatrix(qrPayload, 21);
   const matrixDim = qrMatrix.length;
   const qrSize = 168;
@@ -397,14 +470,32 @@ export function generateOfficialPavtiPdf(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#065F46';
   ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText('✓ DIGITAL VERIFICATION SEAL', 325, footerY + 68);
+  ctx.fillText(
+    lang === 'mr' ? '✓ डिजिटल पडताळणी शिक्का' : '✓ DIGITAL VERIFICATION SEAL',
+    325,
+    footerY + 68
+  );
 
   ctx.fillStyle = '#5A4138';
   ctx.font = `600 19px ${fontStack}`;
-  ctx.fillText(`प्रमाणित अधिकारी (Verified By): ${pavti.verifiedBy}`, 325, footerY + 108);
-  ctx.fillText(`संपर्क हेल्पलाईन: ${mandalConfig.helplinePhone}`, 325, footerY + 144);
   ctx.fillText(
-    'ही पावती खजिनदारांनी बँक/रोख पडताळणीनंतर जारी केली असून व्यवहार सारांशात समाविष्ट आहे.',
+    lang === 'mr'
+      ? `प्रमाणित अधिकारी: ${pavti.verifiedBy}`
+      : `Verified By: ${pavti.verifiedBy}`,
+    325,
+    footerY + 108
+  );
+  ctx.fillText(
+    lang === 'mr'
+      ? `संपर्क हेल्पलाईन: ${formatDigitsForLang(mandalConfig.helplinePhone, 'mr')}`
+      : `Helpline Contact: ${formatDigitsForLang(mandalConfig.helplinePhone, 'en')}`,
+    325,
+    footerY + 144
+  );
+  ctx.fillText(
+    lang === 'mr'
+      ? 'ही पावती खजिनदारांनी बँक/रोख पडताळणीनंतर जारी केली असून व्यवहार सारांशात समाविष्ट आहे.'
+      : 'This receipt is issued after Treasurer verification and recorded in the Public Ledger.',
     325,
     footerY + 182
   );
@@ -425,14 +516,22 @@ export function generateOfficialPavtiPdf(
   ctx.fillStyle = '#A43700';
   ctx.textAlign = 'center';
   ctx.font = `800 18px ${fontStack}`;
-  ctx.fillText('अधिकृत शिक्का', stampCenterX, stampCenterY - 14);
+  ctx.fillText(
+    lang === 'mr' ? 'अधिकृत शिक्का' : 'OFFICIAL SEAL',
+    stampCenterX,
+    stampCenterY - 14
+  );
   ctx.font = `bold 15px ${fontStack}`;
-  ctx.fillText('VERIFIED PAVTI', stampCenterX, stampCenterY + 10);
-  ctx.fillText(mandalConfig.festivalYear, stampCenterX, stampCenterY + 34);
+  ctx.fillText(
+    lang === 'mr' ? 'प्रमाणित पावती' : 'VERIFIED PAVTI',
+    stampCenterX,
+    stampCenterY + 10
+  );
+  ctx.fillText(formattedFestivalYear, stampCenterX, stampCenterY + 34);
   ctx.restore();
 
   const pdfBlob = buildPdfFromJpegCanvas(canvas);
-  const fileName = `Pavti_${displayPavtiNo}.pdf`;
+  const fileName = `Pavti_${canonicalPavtiNo}.pdf`;
   const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
   return { blob: pdfBlob, file, fileName };
 }

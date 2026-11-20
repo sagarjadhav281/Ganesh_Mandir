@@ -45,6 +45,8 @@ import {
   matchesYearFilter,
   resolveQueueMetricsBucket,
   PurposeQueueMetrics,
+  ReceiptEditTarget,
+  ReceiptEditPayload,
 } from './types';
 import {
   computeTrackingTokenHash,
@@ -54,6 +56,7 @@ import {
   normalizePavtiPrefix,
   sanitizeDonorForPublicLedger,
   dataUrlToBytes,
+  formatPavtiNumberForLang,
 } from './utils/helpers';
 import {
   uploadPrivateProofImage,
@@ -81,6 +84,7 @@ import {
 import { FeedbackView } from './components/FeedbackView';
 import { CashHandledListView } from './components/CashHandledListView';
 import { WhatsAppShareModal } from './components/WhatsAppShareModal';
+import { EditReceiptModal } from './components/EditReceiptModal';
 import { downloadOfficialPavtiPdf } from './utils/pdfGenerator';
 
 const ADMIN_LOGIN_EMAIL = (
@@ -333,6 +337,9 @@ export default function App() {
     pavti: PublicDonation;
     phone: string;
   } | null>(null);
+
+  // Admin-only Receipt Edit modal state
+  const [editReceiptTarget, setEditReceiptTarget] = useState<ReceiptEditTarget | null>(null);
   const deepLinkHandledRef = React.useRef<boolean>(false);
 
   // Toast notification state
@@ -367,6 +374,336 @@ export default function App() {
       pavti: { ...pavti, phone: resolvedPhone || pavti.phone },
       phone: resolvedPhone,
     });
+  };
+
+  // Admin-only: open full Receipt Editor with both PublicDonation and DonationSubmission resolved
+  const handleOpenEditReceipt = (input: {
+    pavti?: PublicDonation;
+    submission?: DonationSubmission;
+    submissionId?: string;
+    pavtiNumber?: string;
+  }) => {
+    if (!isAdmin) {
+      showToast(
+        lang === 'mr'
+          ? 'पावती संपादित करण्यासाठी प्रशासकीय लॉगिन आवश्यक आहे.'
+          : 'Admin sign-in is required to edit receipts.'
+      );
+      setActiveTab('admin');
+      return;
+    }
+
+    let matchedPublic: PublicDonation | undefined = input.pavti;
+    let matchedSubmission: DonationSubmission | undefined = input.submission;
+
+    const candidateSubId =
+      matchedSubmission?.id ||
+      input.submissionId ||
+      (matchedPublic?.id
+        ? matchedPublic.id.startsWith('pub_')
+          ? matchedPublic.id.slice(4)
+          : matchedPublic.id
+        : '');
+    const candidatePavtiNo = normalizePavtiPrefix(
+      matchedPublic?.pavtiNumber || matchedSubmission?.pavtiNumber || input.pavtiNumber || ''
+    ).toUpperCase();
+
+    if (!matchedSubmission) {
+      matchedSubmission = submissions.find(
+        (s) =>
+          (candidateSubId && s.id === candidateSubId) ||
+          (candidatePavtiNo &&
+            normalizePavtiPrefix(s.pavtiNumber || '').toUpperCase() === candidatePavtiNo)
+      );
+    }
+
+    if (!matchedPublic) {
+      const expectedPubId = candidateSubId ? `pub_${candidateSubId}` : '';
+      matchedPublic = verifiedDonations.find(
+        (d) =>
+          (expectedPubId && d.id === expectedPubId) ||
+          (candidateSubId && d.id === candidateSubId) ||
+          (candidatePavtiNo &&
+            normalizePavtiPrefix(d.pavtiNumber || '').toUpperCase() === candidatePavtiNo)
+      );
+    }
+
+    if (!matchedPublic && !matchedSubmission) {
+      showToast(
+        lang === 'mr'
+          ? 'संपादनासाठी पावती नोंद सापडली नाही.'
+          : 'Could not locate the receipt record for editing.'
+      );
+      return;
+    }
+
+    setEditReceiptTarget({
+      publicDonation: matchedPublic,
+      submission: matchedSubmission,
+    });
+  };
+
+  // Admin-only: atomically save edited receipt across donationSubmissions, publicDonations, donationTracking, and auditLogs
+  const handleSaveEditedReceipt = async (
+    target: ReceiptEditTarget,
+    payload: ReceiptEditPayload
+  ) => {
+    if (!isAdmin || !user) {
+      throw new Error(
+        lang === 'mr'
+          ? 'केवळ अधिकृत प्रशासक पावती संपादित करू शकतात.'
+          : 'Only authorized Administrators can edit receipts.'
+      );
+    }
+
+    const existingSub = target.submission || null;
+    const existingPub = target.publicDonation || null;
+
+    const subId =
+      existingSub?.id ||
+      (existingPub?.id
+        ? existingPub.id.startsWith('pub_')
+          ? existingPub.id.slice(4)
+          : existingPub.id
+        : `sub_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`);
+    const pubId = existingPub?.id || `pub_${subId}`;
+
+    const actorName = mandalConfig.treasurerName || user.displayName || 'Treasurer';
+    const actorEmail = (user.email || '').toLowerCase();
+    const auditLogId = `audit_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const previousStatus = existingSub?.status || (existingPub ? 'verified' : 'pending_verification');
+    const previousPavtiNo = existingPub?.pavtiNumber || existingSub?.pavtiNumber || '';
+    const previousAmount = existingPub?.amount ?? existingSub?.amount ?? 0;
+
+    const cleanPavtiNumber = normalizePavtiPrefix(payload.pavtiNumber);
+    const cleanVerifiedBy = (payload.verifiedBy || existingPub?.verifiedBy || existingSub?.verifiedBy || actorName).trim();
+    const cleanPurpose = (payload.donationPurpose || 'Ganesh Utsav').trim();
+    const cleanDonationDate = (payload.donationDate || '').trim();
+    const cleanDueDate = (payload.dueDate || '').trim();
+    const cleanPhone = (payload.phone || '').trim();
+    const cleanUtr = (payload.utrReference || '').trim();
+    const cleanAdminNote = (payload.adminNote || '').trim();
+    const cleanEditReason =
+      payload.editReason.trim() ||
+      (lang === 'mr'
+        ? `प्रशासकाद्वारे पावती तपशील अद्ययावत (#${previousPavtiNo || cleanPavtiNumber} → #${cleanPavtiNumber}, ₹${previousAmount} → ₹${payload.amount})`
+        : `Admin edited receipt (#${previousPavtiNo || cleanPavtiNumber} -> #${cleanPavtiNumber}, ₹${previousAmount} -> ₹${payload.amount})`);
+
+    const submissionDocData: Record<string, unknown> = {
+      pavtiNumber: cleanPavtiNumber,
+      donorName: payload.donorName,
+      address: payload.address,
+      phone: cleanPhone,
+      gotra: payload.gotra,
+      publicDisplayConsent: payload.publicDisplayConsent,
+      donationPurpose: cleanPurpose,
+      donationDate: cleanDonationDate,
+      donationType: payload.donationType,
+      paymentMode: payload.paymentMode,
+      amount: payload.amount,
+      allocPooja: payload.allocPooja,
+      allocPrasad: payload.allocPrasad,
+      allocCultural: payload.allocCultural,
+      allocMandap: payload.allocMandap,
+      allocMiravnuk: payload.allocMiravnuk,
+      miravnukSubType: payload.miravnukSubType,
+      inKindItemName: payload.inKindItemName,
+      inKindQuantity: payload.inKindQuantity,
+      inKindEstimatedValue: payload.inKindEstimatedValue,
+      inKindCategory: payload.inKindCategory,
+      utrReference: cleanUtr,
+      proofId: existingSub?.proofId || '',
+      trackingTokenHash: existingSub?.trackingTokenHash || '',
+      status: payload.status,
+      dueDate: cleanDueDate,
+      adminNote: cleanAdminNote,
+      verifiedBy: cleanVerifiedBy,
+      updatedAt: serverTimestamp(),
+    };
+    if (!existingSub) {
+      submissionDocData.createdAt = existingPub?.createdAt || serverTimestamp();
+    }
+
+    const sanitizedPublicDonor = sanitizeDonorForPublicLedger({
+      donorName: payload.donorName,
+      address: payload.address,
+      gotra: payload.gotra,
+      publicDisplayConsent: payload.publicDisplayConsent,
+    });
+    const publicPaymentMode: PublicDonation['paymentMode'] =
+      payload.paymentMode === 'pledge' ? 'cash' : payload.paymentMode;
+
+    const publicDocData: Record<string, unknown> = {
+      pavtiNumber: cleanPavtiNumber,
+      donorName: sanitizedPublicDonor.donorName,
+      address: sanitizedPublicDonor.address,
+      phone: cleanPhone,
+      gotra: sanitizedPublicDonor.gotra,
+      publicDisplayConsent: sanitizedPublicDonor.publicDisplayConsent,
+      donationPurpose: cleanPurpose,
+      donationDate: cleanDonationDate,
+      donationType: payload.donationType,
+      paymentMode: publicPaymentMode,
+      amount: payload.amount,
+      allocPooja: payload.allocPooja,
+      allocPrasad: payload.allocPrasad,
+      allocCultural: payload.allocCultural,
+      allocMandap: payload.allocMandap,
+      allocMiravnuk: payload.allocMiravnuk,
+      miravnukSubType: payload.miravnukSubType,
+      inKindItemName: payload.inKindItemName,
+      inKindQuantity: payload.inKindQuantity,
+      inKindEstimatedValue: payload.inKindEstimatedValue,
+      inKindCategory: payload.inKindCategory,
+      verifiedBy: cleanVerifiedBy,
+      updatedAt: serverTimestamp(),
+    };
+    if (!existingPub) {
+      publicDocData.createdAt = existingSub?.createdAt || serverTimestamp();
+    }
+
+    const batch = writeBatch(db);
+
+    // 1. Update or create the authoritative submission record
+    batch.set(doc(db, 'donationSubmissions', subId), submissionDocData, { merge: true });
+
+    // 2. Keep publicDonations strictly synchronized with verification status
+    if (payload.status === 'verified') {
+      batch.set(doc(db, 'publicDonations', pubId), publicDocData, { merge: true });
+    } else {
+      batch.delete(doc(db, 'publicDonations', pubId));
+      if (existingPub && existingPub.id !== pubId) {
+        batch.delete(doc(db, 'publicDonations', existingPub.id));
+      }
+    }
+
+    // 3. Synchronize private donor tracking record if present
+    const trackingHash = existingSub?.trackingTokenHash || '';
+    if (trackingHash.length === 64) {
+      batch.set(
+        doc(db, 'donationTracking', trackingHash),
+        {
+          submissionId: subId,
+          pavtiNumber: cleanPavtiNumber,
+          donorName: payload.donorName,
+          donationPurpose: cleanPurpose,
+          donationDate: cleanDonationDate,
+          amount: payload.amount,
+          allocPooja: payload.allocPooja,
+          allocPrasad: payload.allocPrasad,
+          allocCultural: payload.allocCultural,
+          allocMandap: payload.allocMandap,
+          allocMiravnuk: payload.allocMiravnuk,
+          miravnukSubType: payload.miravnukSubType,
+          utrMasked: maskUtrReference(cleanUtr || cleanPavtiNumber),
+          status: payload.status,
+          adminNote: cleanAdminNote,
+          verifiedBy: cleanVerifiedBy,
+          publicDonationId: payload.status === 'verified' ? pubId : '',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    // 4. Write immutable audit log entry
+    batch.set(doc(db, 'auditLogs', auditLogId), {
+      submissionId: subId,
+      pavtiNumber: cleanPavtiNumber,
+      donorName: payload.donorName,
+      amount: payload.amount,
+      utrReference: (cleanUtr || `EDIT-${payload.paymentMode.toUpperCase()}`).slice(0, 80),
+      action: 'EDIT_RECEIPT',
+      previousStatus,
+      newStatus: payload.status,
+      reason: cleanEditReason.slice(0, 240),
+      actorUid: user.uid,
+      actorEmail,
+      actorName,
+      createdAt: serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleDatabaseError(err, OperationType.UPDATE, `editReceipt/${subId}`);
+      throw err;
+    }
+
+    // Update local selected receipt and recent submission immediately for crisp UI reflection
+    if (selectedPavti && (selectedPavti.id === pubId || selectedPavti.id === existingPub?.id)) {
+      if (payload.status === 'verified') {
+        setSelectedPavti({
+          ...selectedPavti,
+          id: pubId,
+          pavtiNumber: cleanPavtiNumber,
+          donorName: sanitizedPublicDonor.donorName,
+          address: sanitizedPublicDonor.address,
+          phone: cleanPhone,
+          gotra: sanitizedPublicDonor.gotra,
+          publicDisplayConsent: sanitizedPublicDonor.publicDisplayConsent,
+          donationPurpose: cleanPurpose,
+          donationDate: cleanDonationDate,
+          donationType: payload.donationType,
+          paymentMode: publicPaymentMode,
+          amount: payload.amount,
+          allocPooja: payload.allocPooja,
+          allocPrasad: payload.allocPrasad,
+          allocCultural: payload.allocCultural,
+          allocMandap: payload.allocMandap,
+          allocMiravnuk: payload.allocMiravnuk,
+          miravnukSubType: payload.miravnukSubType,
+          inKindItemName: payload.inKindItemName,
+          inKindQuantity: payload.inKindQuantity,
+          inKindEstimatedValue: payload.inKindEstimatedValue,
+          inKindCategory: payload.inKindCategory,
+          verifiedBy: cleanVerifiedBy,
+        });
+      } else {
+        setSelectedPavti(null);
+      }
+    }
+
+    if (recentSubmission && recentSubmission.id === subId) {
+      setRecentSubmission({
+        ...recentSubmission,
+        pavtiNumber: cleanPavtiNumber,
+        donorName: payload.donorName,
+        address: payload.address,
+        phone: cleanPhone,
+        gotra: payload.gotra,
+        publicDisplayConsent: payload.publicDisplayConsent,
+        donationPurpose: cleanPurpose,
+        donationDate: cleanDonationDate,
+        donationType: payload.donationType,
+        paymentMode: payload.paymentMode,
+        amount: payload.amount,
+        allocPooja: payload.allocPooja,
+        allocPrasad: payload.allocPrasad,
+        allocCultural: payload.allocCultural,
+        allocMandap: payload.allocMandap,
+        allocMiravnuk: payload.allocMiravnuk,
+        miravnukSubType: payload.miravnukSubType,
+        inKindItemName: payload.inKindItemName,
+        inKindQuantity: payload.inKindQuantity,
+        inKindEstimatedValue: payload.inKindEstimatedValue,
+        inKindCategory: payload.inKindCategory,
+        utrReference: cleanUtr,
+        status: payload.status,
+        dueDate: cleanDueDate,
+        adminNote: cleanAdminNote,
+        verifiedBy: cleanVerifiedBy,
+      });
+    }
+
+    setEditReceiptTarget(null);
+    const formattedNo = formatPavtiNumberForLang(cleanPavtiNumber, lang);
+    showToast(
+      lang === 'mr'
+        ? `पावती #${formattedNo} यशस्वीरित्या अद्ययावत झाली व सर्व अहवालांमध्ये बदल लागू झाले!`
+        : `Receipt #${formattedNo} updated successfully across all records, summaries, and PDFs!`
+    );
   };
 
   // Support direct WhatsApp receipt deep links: /?pavti=ASVMM-2026-1001&download=pdf
@@ -1951,6 +2288,7 @@ export default function App() {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
             }}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onPlanSevaAndDonate={(planned) => {
               setPlannedSevaFromOverview(planned);
               setActiveTab('donate');
@@ -1994,6 +2332,7 @@ export default function App() {
             verifiedDonations={filteredVerifiedDonations}
             selectedPurpose={selectedPurpose}
             selectedYear={selectedYear}
+            isAdmin={isAdmin}
             isGlobalFilterActive={isGlobalFilterActive}
             activeFilterSummary={activeFilterSummary}
             onResetGlobalFilters={handleResetGlobalFilters}
@@ -2001,6 +2340,7 @@ export default function App() {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
             }}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onClearRecentSubmission={() => setRecentSubmission(null)}
             onNavigate={setActiveTab}
           />
@@ -2013,10 +2353,12 @@ export default function App() {
             verifiedDonations={filteredVerifiedDonations}
             submissions={filteredSubmissions}
             selectedPavti={selectedPavti}
+            isAdmin={isAdmin}
             isGlobalFilterActive={isGlobalFilterActive}
             activeFilterSummary={activeFilterSummary}
             onResetGlobalFilters={handleResetGlobalFilters}
             onSelectPavti={setSelectedPavti}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onShareWhatsApp={handleOpenWhatsAppShare}
             onNavigate={setActiveTab}
             showToast={showToast}
@@ -2049,10 +2391,12 @@ export default function App() {
             expenses={filteredExpenses}
             selectedPurpose={selectedPurpose}
             selectedYear={selectedYear}
+            isAdmin={isAdmin}
             onSelectPavtiAndOpen={(pavti) => {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
             }}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onShareWhatsApp={handleOpenWhatsAppShare}
             showToast={showToast}
           />
@@ -2090,6 +2434,7 @@ export default function App() {
             onRequestClarification={handleRequestClarification}
             onRejectSubmission={handleRejectSubmission}
             onAddPledgeReceivable={handleAddPledgeReceivable}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onViewProof={handleViewProof}
             onNavigate={setActiveTab}
             showToast={showToast}
@@ -2108,6 +2453,7 @@ export default function App() {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
             }}
+            onEditReceipt={isAdmin ? handleOpenEditReceipt : undefined}
             onNavigate={setActiveTab}
             showToast={showToast}
           />
@@ -2274,6 +2620,20 @@ export default function App() {
           initialPhone={whatsAppShareTarget.phone}
           onClose={() => setWhatsAppShareTarget(null)}
           showToast={showToast}
+        />
+      )}
+
+      {/* Admin-Only Full Receipt Edit Modal */}
+      {isAdmin && editReceiptTarget && (
+        <EditReceiptModal
+          lang={lang}
+          isAdmin={isAdmin}
+          mandalConfig={mandalConfig}
+          target={editReceiptTarget}
+          allVerifiedDonations={verifiedDonations}
+          allSubmissions={submissions}
+          onClose={() => setEditReceiptTarget(null)}
+          onSave={handleSaveEditedReceipt}
         />
       )}
 

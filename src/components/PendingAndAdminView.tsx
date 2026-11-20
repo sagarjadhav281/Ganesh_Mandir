@@ -3,6 +3,7 @@ import {
   Language,
   MandalConfig,
   DonationSubmission,
+  PublicDonation,
   AppTab,
   VerifiedUtrLock,
   AuditLogEntry,
@@ -10,7 +11,13 @@ import {
   parseDonationPurposes,
   formatDonationPurposeLabel,
 } from '../types';
-import { formatINR, getFestivalYearAscii, getTodayDateInputValue } from '../utils/helpers';
+import {
+  formatINR,
+  getFestivalYearAscii,
+  getTodayDateInputValue,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
+} from '../utils/helpers';
 
 export interface AdminBankVerificationInput {
   bankStatementConfirmed: boolean;
@@ -43,6 +50,7 @@ interface PendingQueueProps {
   onAddPledgeReceivable: (
     pledge: Omit<DonationSubmission, 'id' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
+  onEditReceipt?: (target: { pavti?: PublicDonation; submission?: DonationSubmission }) => void;
   onViewProof: (proofId: string, label: string) => Promise<void>;
   onNavigate: (tab: AppTab) => void;
   showToast: (msg: string) => void;
@@ -100,6 +108,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
   onRequestClarification,
   onRejectSubmission,
   onAddPledgeReceivable,
+  onEditReceipt,
   onViewProof,
   onNavigate,
   showToast,
@@ -638,19 +647,19 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="font-mono text-xs font-bold text-[#5a4138]">
-                          #{item.pavtiNumber}
+                          #{formatPavtiNumberForLang(item.pavtiNumber, lang)}
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="text-xs font-mono font-bold text-[#a43700] bg-[#fff8e1] px-2.5 py-0.5 rounded border border-[#ffb300]">
                           {lang === 'mr'
-                            ? `पेमेंट संदर्भ: ${item.utrReference || 'दिलेला नाही'}`
-                            : `Payment reference: ${item.utrReference || 'Not provided'}`}
+                            ? `पेमेंट संदर्भ: ${formatDigitsForLang(item.utrReference || 'दिलेला नाही', 'mr')}`
+                            : `Payment reference: ${formatDigitsForLang(item.utrReference || 'Not provided', 'en')}`}
                         </span>
                       </div>
 
                       <h4 className="text-lg font-extrabold text-[#171c23]">{item.donorName}</h4>
                       <p className="text-xs text-[#5a4138]">
-                        {item.address} • {item.phone}
+                        {item.address} • {formatDigitsForLang(item.phone, lang)}
                       </p>
 
                       {/* Seva Allocation Breakdown */}
@@ -722,31 +731,43 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         </div>
                       </div>
 
-                      {item.proofId ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onViewProof(
-                              item.proofId,
-                              `${item.donorName} • ${formatINR(item.amount, lang)} (UTR: ${
-                                item.utrReference
-                              })`
-                            )
-                          }
-                          className="px-4 py-2 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf] border border-[#e2d9cc] text-xs font-bold text-[#802a00] flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-[17px]">receipt</span>
-                          <span>
-                            {lang === 'mr'
-                              ? 'पेमेंट स्क्रीनशॉट तपासा'
-                              : 'Inspect Uploaded Screenshot'}
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {isAdmin && onEditReceipt && (
+                          <button
+                            type="button"
+                            onClick={() => onEditReceipt({ submission: item })}
+                            className="px-3.5 py-2 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-xs font-extrabold text-[#802a00] flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">edit</span>
+                            <span>{lang === 'mr' ? 'पावती संपादित करा' : 'Edit Receipt'}</span>
+                          </button>
+                        )}
+                        {item.proofId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onViewProof(
+                                item.proofId,
+                                `${item.donorName} • ${formatINR(item.amount, lang)} (UTR: ${
+                                  item.utrReference
+                                })`
+                              )
+                            }
+                            className="px-4 py-2 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf] border border-[#e2d9cc] text-xs font-bold text-[#802a00] flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[17px]">receipt</span>
+                            <span>
+                              {lang === 'mr'
+                                ? 'पेमेंट स्क्रीनशॉट तपासा'
+                                : 'Inspect Uploaded Screenshot'}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#5a4138] italic">
+                            {lang === 'mr' ? 'स्क्रीनशॉट जोडलेला नाही' : 'No screenshot attached'}
                           </span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-[#5a4138] italic">
-                          {lang === 'mr' ? 'स्क्रीनशॉट जोडलेला नाही' : 'No screenshot attached'}
-                        </span>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -1190,9 +1211,9 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                   className="bg-white rounded-2xl p-5 border border-[#efe8dc] shadow-xs space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-[#5a4138]">
-                        #{pledge.pavtiNumber}
+                        #{formatPavtiNumberForLang(pledge.pavtiNumber, lang)}
                       </span>
                       <span
                         className={`text-xs font-extrabold ${
@@ -1200,8 +1221,14 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                         }`}
                       >
                         {isOverdue
-                          ? `⚠️ ${pledge.dueDate || (lang === 'mr' ? 'मुदत उलटली' : 'Overdue')}`
-                          : `⏳ ${pledge.dueDate || (lang === 'mr' ? 'आज देय' : 'Due Today')}`}
+                          ? `⚠️ ${formatDigitsForLang(
+                              pledge.dueDate || (lang === 'mr' ? 'मुदत उलटली' : 'Overdue'),
+                              lang
+                            )}`
+                          : `⏳ ${formatDigitsForLang(
+                              pledge.dueDate || (lang === 'mr' ? 'आज देय' : 'Due Today'),
+                              lang
+                            )}`}
                       </span>
                     </div>
 
@@ -1231,6 +1258,16 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {isAdmin && onEditReceipt && (
+                          <button
+                            type="button"
+                            onClick={() => onEditReceipt({ submission: pledge })}
+                            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-xs font-extrabold text-[#802a00] flex items-center gap-1 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                            <span>{lang === 'mr' ? 'संपादित करा' : 'Edit'}</span>
+                          </button>
+                        )}
                         {PLEDGE_SETTLEMENT_READY && pledge.amount > 1 && (
                           <button
                             type="button"
@@ -1449,6 +1486,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                 },
                 { id: 'REJECT_PAYMENT', mr: 'नाकारलेले', en: 'Rejected' },
                 { id: 'RECORD_COUNTER_PAVTI', mr: 'काउंटर पावती', en: 'Counter Pavti' },
+                { id: 'EDIT_RECEIPT', mr: 'पावती संपादन', en: 'Receipt Edited' },
                 { id: 'RECORD_EXPENSE', mr: 'खर्च नोंद', en: 'Expense Recorded' },
               ].map((af) => (
                 <button
@@ -1494,6 +1532,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                   log.action === 'RECORD_EXPENSE' ||
                   log.action === 'UPDATE_EXPENSE_STATUS';
                 const isReject = log.action === 'REJECT_PAYMENT';
+                const isEdit = log.action === 'EDIT_RECEIPT';
                 return (
                   <div
                     key={log.id}
@@ -1507,6 +1546,8 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                               ? 'text-emerald-700'
                               : isReject
                               ? 'text-[#ba1a1a]'
+                              : isEdit
+                              ? 'text-[#802a00]'
                               : 'text-amber-800'
                           }`}
                         >
@@ -1538,17 +1579,21 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                             ? lang === 'mr'
                               ? '✓ खर्च व्हाउचर स्थिती अद्ययावत'
                               : '✓ EXPENSE STATUS UPDATED'
+                            : log.action === 'EDIT_RECEIPT'
+                            ? lang === 'mr'
+                              ? '✎ पावती तपशील संपादित'
+                              : '✎ RECEIPT EDITED BY ADMIN'
                             : lang === 'mr'
                             ? '✓ प्रत्यक्ष काउंटर पावती'
                             : '✓ COUNTER PAVTI RECORDED'}
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="font-mono font-bold text-[#171c23]">
-                          #{log.pavtiNumber}
+                          #{formatPavtiNumberForLang(log.pavtiNumber, lang)}
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="font-mono text-[#a43700] font-semibold">
-                          UTR: {log.utrReference}
+                          UTR: {formatDigitsForLang(log.utrReference, lang)}
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span className="text-[#5a4138]">

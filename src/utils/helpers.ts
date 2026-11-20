@@ -18,11 +18,7 @@ export function toDevanagariDigits(input: string | number): string {
   return String(input).replace(/[0-9]/g, (d) => devanagariDigits[Number(d)]);
 }
 
-/**
- * Extracts a 4-digit ASCII year (e.g., "2026") from a Devanagari or ASCII festivalYear config string.
- */
-export function getFestivalYearAscii(festivalYear?: string): string {
-  const raw = String(festivalYear || '२०२६').trim();
+export function toAsciiDigits(input: string | number): string {
   const devanagariMap: Record<string, string> = {
     '०': '0',
     '१': '1',
@@ -35,7 +31,34 @@ export function getFestivalYearAscii(festivalYear?: string): string {
     '८': '8',
     '९': '9',
   };
-  const asciiConverted = raw.replace(/[०-९]/g, (ch) => devanagariMap[ch] ?? ch);
+  return String(input).replace(/[०-९]/g, (ch) => devanagariMap[ch] ?? ch);
+}
+
+/**
+ * Formats numerals in any string or number consistently for the active UI language:
+ * - Marathi ('mr'): Devanagari numerals (०-९)
+ * - English ('en'): ASCII numerals (0-9)
+ */
+export function formatDigitsForLang(input: string | number, lang: Language): string {
+  const str = String(input ?? '');
+  return lang === 'mr' ? toDevanagariDigits(str) : toAsciiDigits(str);
+}
+
+/**
+ * Formats a receipt (Pavti) number consistently with the active language numerals
+ * while preserving the canonical ASVMM- prefix.
+ */
+export function formatPavtiNumberForLang(pavtiNumber: string, lang: Language): string {
+  const normalized = normalizePavtiPrefix(toAsciiDigits(pavtiNumber || ''));
+  return formatDigitsForLang(normalized, lang);
+}
+
+/**
+ * Extracts a 4-digit ASCII year (e.g., "2026") from a Devanagari or ASCII festivalYear config string.
+ */
+export function getFestivalYearAscii(festivalYear?: string): string {
+  const raw = String(festivalYear || '२०२६').trim();
+  const asciiConverted = toAsciiDigits(raw);
   const match = asciiConverted.match(/\b(20\d{2})\b/);
   return match ? match[1] : '2026';
 }
@@ -52,16 +75,15 @@ export function getTodayDateInputValue(): string {
 }
 
 /**
- * Formats an ISO YYYY-MM-DD donation date as DD/MM/YYYY for receipt and PDF display.
+ * Formats an ISO YYYY-MM-DD donation date as DD/MM/YYYY for receipt and PDF display,
+ * optionally applying Marathi/English numeral formatting when lang is supplied.
  */
-export function formatDonationDateDisplay(dateStr?: string): string {
-  const clean = String(dateStr || '').trim();
+export function formatDonationDateDisplay(dateStr?: string, lang?: Language): string {
+  const clean = toAsciiDigits(String(dateStr || '').trim());
   if (!clean) return '';
   const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoMatch) {
-    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
-  }
-  return clean;
+  const base = isoMatch ? `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}` : clean;
+  return lang ? formatDigitsForLang(base, lang) : base;
 }
 
 export function amountToWords(amount: number, lang: Language): string {

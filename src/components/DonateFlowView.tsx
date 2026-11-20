@@ -23,6 +23,8 @@ import {
   computeTrackingTokenHash,
   getFestivalYearAscii,
   getTodayDateInputValue,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
 } from '../utils/helpers';
 
 interface DonateFlowProps {
@@ -1702,10 +1704,17 @@ interface ReceiptSubmittedProps {
   verifiedDonations: PublicDonation[];
   selectedPurpose?: string;
   selectedYear?: string;
+  isAdmin?: boolean;
   isGlobalFilterActive?: boolean;
   activeFilterSummary?: string;
   onResetGlobalFilters?: () => void;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onEditReceipt?: (target: {
+    pavti?: PublicDonation;
+    submission?: DonationSubmission;
+    submissionId?: string;
+    pavtiNumber?: string;
+  }) => void;
   onClearRecentSubmission?: () => void;
   onNavigate: (tab: AppTab) => void;
 }
@@ -1723,10 +1732,12 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
   verifiedDonations,
   selectedPurpose = 'ALL',
   selectedYear = 'ALL',
+  isAdmin = false,
   isGlobalFilterActive = false,
   activeFilterSummary = '',
   onResetGlobalFilters,
   onSelectPavtiAndOpen,
+  onEditReceipt,
   onClearRecentSubmission,
   onNavigate,
 }) => {
@@ -2137,7 +2148,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
           <div className="pt-2 border-t border-[#efe8dc] space-y-2">
             <div className="text-[11px] font-bold text-[#5a4138]">
               {lang === 'mr'
-                ? `या माहितीशी जुळणाऱ्या ${matchedResults.length} नोंदी सापडल्या (पावती निवडा):`
+                ? `या माहितीशी जुळणाऱ्या ${formatDigitsForLang(matchedResults.length, lang)} नोंदी सापडल्या (पावती निवडा):`
                 : `Found ${matchedResults.length} matching records (select a receipt):`}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -2163,7 +2174,8 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                         : 'bg-[#fcfbf7] text-[#171c23] border-[#e2d9cc] hover:bg-[#fff0d6]'
                     }`}
                   >
-                    #{item.pavtiNumber} • {item.donorName} ({formatINR(item.amount, lang)})
+                    #{formatPavtiNumberForLang(item.pavtiNumber, lang)} • {item.donorName} (
+                    {formatINR(item.amount, lang)})
                   </button>
                 );
               })}
@@ -2321,7 +2333,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                     {lang === 'mr' ? 'संदर्भ / पावती क्र.' : 'Tracking / Pavti No.'}
                   </div>
                   <div className="font-mono font-bold text-sm text-[#171c23]">
-                    #{matchedVerified?.pavtiNumber || effectivePavtiNo}
+                    #{formatPavtiNumberForLang(matchedVerified?.pavtiNumber || effectivePavtiNo, lang)}
                   </div>
                 </div>
                 <div className="text-right">
@@ -2407,9 +2419,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               <div className="bg-[#fff8e1] rounded-xl p-4 border border-[#ffb300] flex items-center justify-between">
                 <div>
                   <div className="text-xs font-bold text-[#604100]">
-                    {lang === 'mr'
-                      ? 'एकूण वर्गणी रक्कम (Submitted Total)'
-                      : 'Submitted Vargani Amount'}
+                    {lang === 'mr' ? 'एकूण वर्गणी रक्कम' : 'Submitted Vargani Amount'}
                   </div>
                   <div className="text-xs text-[#5a4138] mt-0.5">
                     {amountToWords(effectiveAmount, lang)}
@@ -2424,7 +2434,7 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               <div className="space-y-2">
                 <h4 className="text-xs font-bold text-[#5a4138] uppercase tracking-wider">
                   {lang === 'mr'
-                    ? 'निधी वर्गीकरण तपशील (Seva Allocation Breakdown):'
+                    ? 'सेवा निधी वर्गीकरण तपशील:'
                     : 'Seva Allocation Breakdown:'}
                 </h4>
                 <div className="divide-y divide-[#efe8dc] text-xs bg-[#fcfbf7] rounded-xl border border-[#efe8dc] px-3.5">
@@ -2513,6 +2523,27 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                {isAdmin && onEditReceipt && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onEditReceipt({
+                        pavti: matchedVerified,
+                        submission: fallbackSub || undefined,
+                        submissionId: liveTrackingDoc?.submissionId,
+                        pavtiNumber: matchedVerified?.pavtiNumber || effectivePavtiNo,
+                      })
+                    }
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-[#802a00] text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">edit_note</span>
+                    <span>
+                      {lang === 'mr'
+                        ? 'पावती तपशील संपादित करा (प्रशासक)'
+                        : 'Edit Receipt Details (Admin)'}
+                    </span>
+                  </button>
+                )}
                 {matchedVerified ? (
                   <button
                     type="button"
@@ -2522,8 +2553,14 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
                     <span className="material-symbols-outlined text-[18px]">download</span>
                     <span>
                       {lang === 'mr'
-                        ? `अधिकृत प्रमाणित पावती #${matchedVerified.pavtiNumber} उघडा व डाउनलोड करा`
-                        : `Open & Download Verified Digital Pavti #${matchedVerified.pavtiNumber}`}
+                        ? `अधिकृत प्रमाणित पावती #${formatPavtiNumberForLang(
+                            matchedVerified.pavtiNumber,
+                            lang
+                          )} उघडा व डाउनलोड करा`
+                        : `Open & Download Verified Digital Pavti #${formatPavtiNumberForLang(
+                            matchedVerified.pavtiNumber,
+                            lang
+                          )}`}
                     </span>
                   </button>
                 ) : (

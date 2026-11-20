@@ -10,6 +10,8 @@ import {
   amountToWords,
   formatDonationDateDisplay,
   normalizePavtiPrefix,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
 } from '../utils/helpers';
 import {
   generateOfficialPavtiPdf,
@@ -123,16 +125,18 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
   }, [displayPavtiNo]);
 
   const shareMessage = useMemo(() => {
-    const formattedDate = formatDonationDateDisplay(pavti.donationDate);
+    const formattedDate = formatDonationDateDisplay(pavti.donationDate, lang);
+    const formattedNo = formatPavtiNumberForLang(displayPavtiNo, lang);
+    const formattedYear = formatDigitsForLang(mandalConfig.festivalYear, lang);
     const purposeLabel = pavti.donationPurpose
       ? formatDonationPurposeLabel(pavti.donationPurpose, lang)
       : '';
 
     if (lang === 'mr') {
       return (
-        `🙏 *${mandalConfig.mandalNameMr}* (${mandalConfig.festivalYear})\n` +
+        `🙏 *${mandalConfig.mandalNameMr}* (${formattedYear})\n` +
         `✅ *अधिकृत प्रमाणित डिजिटल पावती*\n` +
-        `पावती क्र.: #${displayPavtiNo}\n` +
+        `पावती क्र.: #${formattedNo}\n` +
         (formattedDate ? `दिनांक: ${formattedDate}\n` : '') +
         `देणगीदार: ${pavti.donorName}\n` +
         (purposeLabel ? `देणगीचे उद्दिष्ट: ${purposeLabel}\n` : '') +
@@ -148,15 +152,15 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
             }\n`
           : '') +
         `पडताळणी: ${pavti.verifiedBy}\n\n` +
-        `📄 *पावती PDF डाउनलोड करा:*\n${directPdfUrl}\n\n` +
+        `📄 *पावती पीडीएफ डाउनलोड करा:*\n${directPdfUrl}\n\n` +
         `|| गणपती बाप्पा मोरया ||`
       );
     }
 
     return (
-      `🙏 *${mandalConfig.mandalNameEn}* (${mandalConfig.festivalYear})\n` +
+      `🙏 *${mandalConfig.mandalNameEn}* (${formattedYear})\n` +
       `✅ *Official Verified Digital Pavti*\n` +
-      `Receipt No: #${displayPavtiNo}\n` +
+      `Receipt No: #${formattedNo}\n` +
       (formattedDate ? `Date: ${formattedDate}\n` : '') +
       `Donor: ${pavti.donorName}\n` +
       (purposeLabel ? `Donate For: ${purposeLabel}\n` : '') +

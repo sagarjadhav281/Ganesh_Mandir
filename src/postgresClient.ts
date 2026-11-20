@@ -192,10 +192,39 @@ export async function setDoc(ref: Ref, data: DocumentData, options?: { merge?: b
 export async function updateDoc(ref: Ref, data: DocumentData) { return setDoc(ref, data, { merge: true }); }
 
 export function writeBatch(_db: unknown) {
-  const operations: Array<{ type: 'set' | 'update'; collection: string; id: string; data: DocumentData; merge: boolean }> = [];
+  const operations: Array<{
+    type: 'set' | 'update' | 'delete';
+    collection: string;
+    id: string;
+    data?: DocumentData;
+    merge?: boolean;
+  }> = [];
   return {
-    set(ref: Ref, data: DocumentData, options?: { merge?: boolean }) { operations.push({ type: 'set', collection: ref.collection, id: ref.id || '', data: normalizeTimestamps(data) as DocumentData, merge: Boolean(options?.merge) }); },
-    update(ref: Ref, data: DocumentData) { operations.push({ type: 'update', collection: ref.collection, id: ref.id || '', data: normalizeTimestamps(data) as DocumentData, merge: true }); },
+    set(ref: Ref, data: DocumentData, options?: { merge?: boolean }) {
+      operations.push({
+        type: 'set',
+        collection: ref.collection,
+        id: ref.id || '',
+        data: normalizeTimestamps(data) as DocumentData,
+        merge: Boolean(options?.merge),
+      });
+    },
+    update(ref: Ref, data: DocumentData) {
+      operations.push({
+        type: 'update',
+        collection: ref.collection,
+        id: ref.id || '',
+        data: normalizeTimestamps(data) as DocumentData,
+        merge: true,
+      });
+    },
+    delete(ref: Ref) {
+      operations.push({
+        type: 'delete',
+        collection: ref.collection,
+        id: ref.id || '',
+      });
+    },
     async commit() {
       await jsonRequest('/api/documents/batch', { method: 'POST', body: JSON.stringify({ operations }) });
       notifySnapshots();

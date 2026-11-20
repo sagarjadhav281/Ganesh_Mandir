@@ -21,6 +21,9 @@ import {
   generateQrMatrix,
   maskAddressForPublicLedger,
   getFestivalYearAscii,
+  formatPavtiNumberForLang,
+  formatDigitsForLang,
+  formatDonationDateDisplay,
 } from '../utils/helpers';
 import {
   downloadFinancialReportPdf,
@@ -43,6 +46,7 @@ interface OverviewProps {
   availableYears?: string[];
   isAdmin: boolean;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onEditReceipt?: (target: { pavti?: PublicDonation; submission?: DonationSubmission }) => void;
   onPlanSevaAndDonate?: (planned: {
     pooja: number;
     prasad: number;
@@ -80,6 +84,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
   availableYears = [],
   isAdmin,
   onSelectPavtiAndOpen,
+  onEditReceipt,
   onPlanSevaAndDonate,
   onNavigate,
   showToast,
@@ -1390,8 +1395,14 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
               </h3>
               <p className="text-[11px] text-[#ffdbcf]">
                 {lang === 'mr'
-                  ? `${mandalConfig.addressMr} | नोंदणी क्र.: ${mandalConfig.regNumber}`
-                  : `${mandalConfig.addressEn} | Reg. No.: ${mandalConfig.regNumber}`}
+                  ? `${mandalConfig.addressMr} | नोंदणी क्र.: ${formatDigitsForLang(
+                      mandalConfig.regNumber,
+                      'mr'
+                    )}`
+                  : `${mandalConfig.addressEn} | Reg. No.: ${formatDigitsForLang(
+                      mandalConfig.regNumber,
+                      'en'
+                    )}`}
               </p>
             </div>
 
@@ -1403,7 +1414,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                       {lang === 'mr' ? 'पावती क्र.' : 'Receipt No.'}
                     </span>
                     <span className="font-mono font-bold text-[#171c23]">
-                      #{featuredPavti.pavtiNumber}
+                      #{formatPavtiNumberForLang(featuredPavti.pavtiNumber, lang)}
                     </span>
                   </div>
                   <div className="text-right">
@@ -1466,15 +1477,16 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                   </svg>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => {
                       downloadOfficialPavtiPdf(featuredPavti, mandalConfig, lang);
+                      const dispNo = formatPavtiNumberForLang(featuredPavti.pavtiNumber, lang);
                       showToast(
                         lang === 'mr'
-                          ? `पावती #${featuredPavti.pavtiNumber} PDF डाउनलोड झाली!`
-                          : `Pavti #${featuredPavti.pavtiNumber} PDF downloaded!`
+                          ? `पावती #${dispNo} पीडीएफ डाउनलोड झाली!`
+                          : `Pavti #${dispNo} PDF downloaded!`
                       );
                     }}
                     className="flex-1 py-2.5 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf] border border-[#e4d8c5] text-[#802a00] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1482,7 +1494,7 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                     <span className="material-symbols-outlined text-[16px]">
                       picture_as_pdf
                     </span>
-                    <span>{lang === 'mr' ? 'पावती PDF डाउनलोड' : 'Download PDF'}</span>
+                    <span>{lang === 'mr' ? 'पावती पीडीएफ डाउनलोड' : 'Download PDF'}</span>
                   </button>
                   <button
                     type="button"
@@ -1496,6 +1508,20 @@ export const DesktopOverviewView: React.FC<OverviewProps> = ({
                       {lang === 'mr' ? 'पूर्ण डिजिटल पावती पहा' : 'Open Full Pavti'}
                     </span>
                   </button>
+                  {isAdmin && onEditReceipt && (
+                    <button
+                      type="button"
+                      onClick={() => onEditReceipt({ pavti: featuredPavti })}
+                      className="w-full py-2 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] border border-[#efc982] text-[#802a00] font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">edit</span>
+                      <span>
+                        {lang === 'mr'
+                          ? 'पावती संपादित करा (प्रशासक)'
+                          : 'Edit Receipt (Admin)'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -1534,7 +1560,9 @@ interface PublicLedgerProps {
   expenses: ExpenseRecord[];
   selectedPurpose?: string;
   selectedYear?: string;
+  isAdmin?: boolean;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
+  onEditReceipt?: (target: { pavti?: PublicDonation; submission?: DonationSubmission }) => void;
   onShareWhatsApp?: (pavti: PublicDonation) => void;
   showToast: (msg: string) => void;
 }
@@ -1550,7 +1578,9 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
   expenses,
   selectedPurpose = 'ALL',
   selectedYear = 'ALL',
+  isAdmin = false,
   onSelectPavtiAndOpen,
+  onEditReceipt,
   onShareWhatsApp,
   showToast,
 }) => {
@@ -1966,8 +1996,16 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                 <div className="space-y-1.5 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono font-bold text-[#a43700]">
-                      #{item.pavtiNumber}
+                      #{formatPavtiNumberForLang(item.pavtiNumber, lang)}
                     </span>
+                    {item.donationDate && (
+                      <>
+                        <span className="text-neutral-300">•</span>
+                        <span className="font-mono text-[#5a4138]">
+                          {formatDonationDateDisplay(item.donationDate, lang)}
+                        </span>
+                      </>
+                    )}
                     <span className="text-neutral-300">•</span>
                     <span className="px-2 py-0.5 rounded-md bg-[#fff8e1] border border-[#efc982] text-[#802a00] font-bold text-[11px]">
                       {formatDonationPurposeLabel(
@@ -1979,7 +2017,7 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                     <span className="font-bold text-emerald-700">
                       {item.paymentMode === 'upi_qr'
                         ? lang === 'mr'
-                          ? '✓ UPI प्रमाणित'
+                          ? '✓ यूपीआय प्रमाणित'
                           : '✓ Verified UPI'
                         : item.paymentMode === 'cash'
                         ? lang === 'mr'
@@ -2014,6 +2052,9 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                           : ''}
                         {item.allocPrasad > 0
                           ? `${lang === 'mr' ? 'प्रसाद' : 'Prasad'} ${formatINR(item.allocPrasad, lang)} · `
+                          : ''}
+                        {item.allocCultural > 0
+                          ? `${lang === 'mr' ? 'सांस्कृतिक' : 'Cultural'} ${formatINR(item.allocCultural, lang)} · `
                           : ''}
                         {item.allocMandap > 0
                           ? `${lang === 'mr' ? 'मंडप' : 'Mandap'} ${formatINR(item.allocMandap, lang)} · `
@@ -2074,6 +2115,27 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {isAdmin && onEditReceipt && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditReceipt({ pavti: item });
+                        }}
+                        title={lang === 'mr' ? 'पावती संपादित करा' : 'Edit Receipt'}
+                        aria-label={
+                          lang === 'mr'
+                            ? `पावती #${formatPavtiNumberForLang(item.pavtiNumber, lang)} संपादित करा`
+                            : `Edit Receipt #${formatPavtiNumberForLang(item.pavtiNumber, lang)}`
+                        }
+                        className="px-2.5 py-2 rounded-xl bg-[#fff0d6] hover:bg-[#ffe4b5] text-[#802a00] border border-[#efc982] font-extrabold text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">edit</span>
+                        <span className="hidden sm:inline">
+                          {lang === 'mr' ? 'संपादित करा' : 'Edit'}
+                        </span>
+                      </button>
+                    )}
                     {onShareWhatsApp && (
                       <button
                         type="button"
@@ -2106,13 +2168,14 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         downloadOfficialPavtiPdf(item, mandalConfig, lang);
+                        const dispNo = formatPavtiNumberForLang(item.pavtiNumber, lang);
                         showToast(
                           lang === 'mr'
-                            ? `पावती #${item.pavtiNumber} PDF डाउनलोड झाली!`
-                            : `Pavti #${item.pavtiNumber} PDF downloaded!`
+                            ? `पावती #${dispNo} पीडीएफ डाउनलोड झाली!`
+                            : `Pavti #${dispNo} PDF downloaded!`
                         );
                       }}
-                      title="Download PDF Pavti"
+                      title={lang === 'mr' ? 'पावती पीडीएफ डाउनलोड' : 'Download PDF Pavti'}
                       className="p-2 rounded-xl bg-[#f8f5ee] hover:bg-[#ffdbcf] text-[#a43700] border border-[#e4d8c5] cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[18px]">
