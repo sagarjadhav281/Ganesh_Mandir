@@ -28,6 +28,9 @@ interface DigitalPavtiProps {
   verifiedDonations: PublicDonation[];
   submissions?: DonationSubmission[];
   selectedPavti: PublicDonation | null;
+  isGlobalFilterActive?: boolean;
+  activeFilterSummary?: string;
+  onResetGlobalFilters?: () => void;
   onSelectPavti: (pavti: PublicDonation) => void;
   onShareWhatsApp?: (pavti: PublicDonation) => void;
   onNavigate: (tab: AppTab) => void;
@@ -45,6 +48,9 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
   verifiedDonations,
   submissions = [],
   selectedPavti,
+  isGlobalFilterActive = false,
+  activeFilterSummary = '',
+  onResetGlobalFilters,
   onSelectPavti,
   onShareWhatsApp,
   onNavigate,
@@ -144,22 +150,41 @@ export const DigitalPavtiView: React.FC<DigitalPavtiProps> = ({
             receipt_long
           </span>
           <h2 className="text-xl font-extrabold text-[#171c23]">
-            {lang === 'mr'
+            {isGlobalFilterActive
+              ? lang === 'mr'
+                ? `निवडलेल्या फिल्टरसाठी (${activeFilterSummary}) कोणतीही प्रमाणित पावती उपलब्ध नाही`
+                : `No Verified Receipts for ${activeFilterSummary}`
+              : lang === 'mr'
               ? 'अद्याप कोणतीही प्रमाणित डिजिटल पावती उपलब्ध नाही'
               : 'No Verified Digital Pavti Selected'}
           </h2>
           <p className="text-xs text-[#5a4138]">
-            {lang === 'mr'
+            {isGlobalFilterActive
+              ? lang === 'mr'
+                ? 'सर्व वर्षे व सर्व उत्सवांच्या पावत्या पाहण्यासाठी ग्लोबल फिल्टर रीसेट करा किंवा डॅशबोर्डवर फिल्टर बदला.'
+                : 'Reset the Global Filter to view receipts across all years and festivals, or update filters on the Dashboard.'
+              : lang === 'mr'
               ? 'खजिनदारांनी बँक स्टेटमेंट किंवा रोख पडताळणी केल्यानंतरच अधिकृत डिजिटल पावती तयार होते.'
               : 'An official Digital Pavti is generated only after Treasurer bank/cash verification.'}
           </p>
-          <button
-            type="button"
-            onClick={() => onNavigate('donate')}
-            className="px-5 py-2.5 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer"
-          >
-            {lang === 'mr' ? 'नवीन देणगी नोंदवा' : 'Make a Donation'}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {isGlobalFilterActive && onResetGlobalFilters && (
+              <button
+                type="button"
+                onClick={onResetGlobalFilters}
+                className="px-5 py-2.5 rounded-full bg-[#fff8e1] hover:bg-[#ffefc2] border border-[#efc982] text-[#802a00] text-xs font-extrabold cursor-pointer"
+              >
+                {lang === 'mr' ? 'ग्लोबल फिल्टर रीसेट करा' : 'Reset Global Filters'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('donate')}
+              className="px-5 py-2.5 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer"
+            >
+              {lang === 'mr' ? 'नवीन देणगी नोंदवा' : 'Make a Donation'}
+            </button>
+          </div>
         </div>
       </div>
     );

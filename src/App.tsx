@@ -40,7 +40,10 @@ import {
   parseDonationPurposes,
   formatDonationPurposeLabel,
   normalizePurposeKey,
+  matchesDonationPurpose,
   extractRecordYear,
+  matchesYearFilter,
+  resolveQueueMetricsBucket,
   PurposeQueueMetrics,
 } from './types';
 import {
@@ -127,28 +130,60 @@ export default function App() {
     }
   });
   const [selectedPavti, setSelectedPavti] = useState<PublicDonation | null>(null);
-  const [selectedPurpose, setSelectedPurpose] = useState<string>('ALL');
-  const [selectedYear, setSelectedYear] = useState<string>('ALL');
+  const [selectedPurpose, setSelectedPurpose] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('asvmm_global_filter_purpose') || 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
+  const [selectedYear, setSelectedYear] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('asvmm_global_filter_year') || 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
   const configuredPurposes = React.useMemo(
     () => parseDonationPurposes(mandalConfig.donationPurposes),
     [mandalConfig.donationPurposes]
   );
 
+  const fallbackYearAscii = React.useMemo(
+    () => getFestivalYearAscii(mandalConfig.festivalYear),
+    [mandalConfig.festivalYear]
+  );
+
   const availableYears = React.useMemo(() => {
-    const fallbackYear = getFestivalYearAscii(mandalConfig.festivalYear);
     const yearSet = new Set<string>();
-    if (/^(19|20)\d{2}$/.test(fallbackYear)) {
-      yearSet.add(fallbackYear);
+    if (/^(19|20)\d{2}$/.test(fallbackYearAscii)) {
+      yearSet.add(fallbackYearAscii);
     }
     yearSet.add(String(new Date().getFullYear()));
-    verifiedDonations.forEach((d) => yearSet.add(extractRecordYear(d, fallbackYear)));
-    expenses.forEach((e) => yearSet.add(extractRecordYear(e, fallbackYear)));
-    submissions.forEach((s) => yearSet.add(extractRecordYear(s, fallbackYear)));
+    verifiedDonations.forEach((d) => yearSet.add(extractRecordYear(d, fallbackYearAscii)));
+    expenses.forEach((e) => yearSet.add(extractRecordYear(e, fallbackYearAscii)));
+    submissions.forEach((s) => yearSet.add(extractRecordYear(s, fallbackYearAscii)));
     Object.keys(queueMetrics.byYear || {}).forEach((y) => {
       if (/^(19|20)\d{2}$/.test(y)) yearSet.add(y);
     });
     return Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
-  }, [mandalConfig.festivalYear, verifiedDonations, expenses, submissions, queueMetrics.byYear]);
+  }, [fallbackYearAscii, verifiedDonations, expenses, submissions, queueMetrics.byYear]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('asvmm_global_filter_purpose', selectedPurpose);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [selectedPurpose]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('asvmm_global_filter_year', selectedYear);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [selectedYear]);
 
   useEffect(() => {
     if (selectedPurpose !== 'ALL' && !configuredPurposes.includes(selectedPurpose)) {
@@ -157,10 +192,116 @@ export default function App() {
   }, [selectedPurpose, configuredPurposes]);
 
   useEffect(() => {
-    if (selectedYear !== 'ALL' && !availableYears.includes(selectedYear)) {
+    if (
+      publicDataReady &&
+      selectedYear !== 'ALL' &&
+      !availableYears.includes(selectedYear)
+    ) {
       setSelectedYear('ALL');
     }
-  }, [selectedYear, availableYears]);
+  }, [publicDataReady, selectedYear, availableYears]);
+
+  // Centralized Global Filter derived datasets (Year + Donation Purpose / Festival)
+  const isGlobalFilterActive = selectedPurpose !== 'ALL' || selectedYear !== 'ALL';
+  const activePurposeLabel =
+    selectedPurpose !== 'ALL'
+      ? formatDonationPurposeLabel(selectedPurpose, lang)
+      : lang === 'mr'
+      ? 'सर्व एकत्रित'
+      : 'All Combined';
+  const activeYearLabel =
+    selectedYear !== 'ALL'
+      ? lang === 'mr'
+        ? `वर्ष ${selectedYear}`
+        : selectedYear
+      : lang === 'mr'
+      ? 'सर्व वर्षे'
+      : 'All Years';
+  const activeFilterSummary = `${activeYearLabel} • ${activePurposeLabel}`;
+
+  const handleResetGlobalFilters = () => {
+    setSelectedPurpose('ALL');
+    setSelectedYear('ALL');
+  };
+
+  const filteredVerifiedDonations = React.useMemo(
+    () =>
+      verifiedDonations.filter(
+        (d) =>
+          matchesDonationPurpose(d.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(d, fallbackYearAscii), selectedYear)
+      ),
+    [verifiedDonations, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const filteredExpenses = React.useMemo(
+    () =>
+      expenses.filter(
+        (e) =>
+          matchesDonationPurpose(e.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(e, fallbackYearAscii), selectedYear)
+      ),
+    [expenses, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const filteredSubmissions = React.useMemo(
+    () =>
+      submissions.filter(
+        (s) =>
+          matchesDonationPurpose(s.donationPurpose, selectedPurpose) &&
+          matchesYearFilter(extractRecordYear(s, fallbackYearAscii), selectedYear)
+      ),
+    [submissions, selectedPurpose, selectedYear, fallbackYearAscii]
+  );
+
+  const filteredAuditLogs = React.useMemo(() => {
+    if (!isGlobalFilterActive) return auditLogs;
+    const validSubIds = new Set(filteredSubmissions.map((s) => s.id));
+    const validPavtis = new Set([
+      ...filteredSubmissions.map((s) => normalizePavtiPrefix(s.pavtiNumber || '').toUpperCase()),
+      ...filteredVerifiedDonations.map((d) =>
+        normalizePavtiPrefix(d.pavtiNumber || '').toUpperCase()
+      ),
+      ...filteredExpenses.map((e) => (e.voucherNumber || '').toUpperCase()),
+    ]);
+    return auditLogs.filter((log) => {
+      if (log.submissionId && validSubIds.has(log.submissionId)) return true;
+      const pNo = normalizePavtiPrefix(log.pavtiNumber || '').toUpperCase();
+      if (pNo && validPavtis.has(pNo)) return true;
+      return (
+        selectedPurpose === 'ALL' &&
+        matchesYearFilter(extractRecordYear(log, fallbackYearAscii), selectedYear)
+      );
+    });
+  }, [
+    auditLogs,
+    isGlobalFilterActive,
+    filteredSubmissions,
+    filteredVerifiedDonations,
+    filteredExpenses,
+    selectedPurpose,
+    selectedYear,
+    fallbackYearAscii,
+  ]);
+
+  const filteredRecentSubmission = React.useMemo(() => {
+    if (!recentSubmission) return null;
+    const okPurpose = matchesDonationPurpose(recentSubmission.donationPurpose, selectedPurpose);
+    const okYear = matchesYearFilter(
+      extractRecordYear(recentSubmission, fallbackYearAscii),
+      selectedYear
+    );
+    return okPurpose && okYear ? recentSubmission : null;
+  }, [recentSubmission, selectedPurpose, selectedYear, fallbackYearAscii]);
+
+  // Keep selectedPavti aligned with the active Global Filter
+  useEffect(() => {
+    if (!selectedPavti) return;
+    const stillVisible = filteredVerifiedDonations.some((d) => d.id === selectedPavti.id);
+    if (!stillVisible) {
+      setSelectedPavti(null);
+    }
+  }, [selectedPavti, filteredVerifiedDonations]);
   const [plannedSevaFromOverview, setPlannedSevaFromOverview] = useState<{
     pooja: number;
     prasad: number;
@@ -256,6 +397,14 @@ export default function App() {
     }
 
     if (matched) {
+      // Ensure shared deep-link receipt is visible even if a previous filter was active in sessionStorage
+      if (
+        !matchesDonationPurpose(matched.donationPurpose, selectedPurpose) ||
+        !matchesYearFilter(extractRecordYear(matched, fallbackYearAscii), selectedYear)
+      ) {
+        setSelectedPurpose('ALL');
+        setSelectedYear('ALL');
+      }
       setSelectedPavti(matched);
       setActiveTab('digital_pavti');
       if (shouldAutoDownload) {
@@ -1526,13 +1675,19 @@ export default function App() {
     showToast(lang === 'mr' ? 'लॉगआउट पूर्ण झाले.' : 'Signed out.');
   };
 
-  const pendingActionCount = submissions.filter(
-    (s) =>
-      s.status === 'pending_verification' ||
-      s.status === 'clarification_requested' ||
-      s.status === 'pledged_pending' ||
-      s.status === 'pledged_overdue'
-  ).length;
+  const pendingActionCount = React.useMemo(() => {
+    if (isAdmin && submissions.length > 0) {
+      return filteredSubmissions.filter(
+        (s) =>
+          s.status === 'pending_verification' ||
+          s.status === 'clarification_requested' ||
+          s.status === 'pledged_pending' ||
+          s.status === 'pledged_overdue'
+      ).length;
+    }
+    const bucket = resolveQueueMetricsBucket(queueMetrics, selectedPurpose, selectedYear);
+    return bucket.pendingUpiCount + bucket.outstandingPledgesCount;
+  }, [isAdmin, submissions.length, filteredSubmissions, queueMetrics, selectedPurpose, selectedYear]);
 
   useEffect(() => {
     const activeBrandName =
@@ -1686,7 +1841,7 @@ export default function App() {
         </aside>
       {/* Main Content Area */}
       <main className="flex-1 min-w-0">
-        {(activeTab === 'overview' || activeTab === 'kharch' || activeTab === 'ledger') && (
+        {activeTab === 'overview' ? (
           <div className="no-print sticky top-[68px] sm:top-[76px] z-30 border-b border-[#eadcca] bg-[#fff9ef]/95 backdrop-blur-md">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
               <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#9c3d08] shrink-0">
@@ -1724,6 +1879,44 @@ export default function App() {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="no-print sticky top-[68px] sm:top-[76px] z-30 border-b border-[#eadcca] bg-[#fff9ef]/95 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#9c3d08]">
+                  <span className="material-symbols-outlined text-[15px]">filter_alt</span>
+                  <span>{lang === 'mr' ? 'ग्लोबल फिल्टर:' : 'Global Filter:'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fff0d6] border border-[#efc982] text-[#802a00] font-extrabold text-[11px]">
+                  <span className="material-symbols-outlined text-[14px]">event</span>
+                  <span>{activeYearLabel}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fff0d6] border border-[#efc982] text-[#802a00] font-extrabold text-[11px]">
+                  <span className="material-symbols-outlined text-[14px]">festival</span>
+                  <span>{activePurposeLabel}</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {isGlobalFilterActive && (
+                  <button
+                    type="button"
+                    onClick={handleResetGlobalFilters}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#ffedce] border border-[#e6d6c3] text-[#802a00] text-[11px] font-extrabold cursor-pointer"
+                  >
+                    {lang === 'mr' ? 'रीसेट' : 'Reset'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('overview')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#d85e08]/10 hover:bg-[#d85e08]/20 text-[#9c3d08] text-[11px] font-extrabold cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[14px]">tune</span>
+                  <span>{lang === 'mr' ? 'डॅशबोर्डवर बदला' : 'Change on Dashboard'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1778,7 +1971,7 @@ export default function App() {
             onSaveMandalConfig={handleSaveMandalConfig}
             onSubmitUpiDonation={handleSubmitUpiDonation}
             onSubmitOfflineDonation={handleSubmitOfflineDonation}
-            recentSubmission={recentSubmission}
+            recentSubmission={filteredRecentSubmission}
             onNavigate={setActiveTab}
             showToast={showToast}
           />
@@ -1797,8 +1990,13 @@ export default function App() {
           <ReceiptSubmittedView
             lang={lang}
             mandalConfig={mandalConfig}
-            submission={recentSubmission}
-            verifiedDonations={verifiedDonations}
+            submission={filteredRecentSubmission}
+            verifiedDonations={filteredVerifiedDonations}
+            selectedPurpose={selectedPurpose}
+            selectedYear={selectedYear}
+            isGlobalFilterActive={isGlobalFilterActive}
+            activeFilterSummary={activeFilterSummary}
+            onResetGlobalFilters={handleResetGlobalFilters}
             onSelectPavtiAndOpen={(pavti) => {
               setSelectedPavti(pavti);
               setActiveTab('digital_pavti');
@@ -1812,9 +2010,12 @@ export default function App() {
           <DigitalPavtiView
             lang={lang}
             mandalConfig={mandalConfig}
-            verifiedDonations={verifiedDonations}
-            submissions={submissions}
+            verifiedDonations={filteredVerifiedDonations}
+            submissions={filteredSubmissions}
             selectedPavti={selectedPavti}
+            isGlobalFilterActive={isGlobalFilterActive}
+            activeFilterSummary={activeFilterSummary}
+            onResetGlobalFilters={handleResetGlobalFilters}
             onSelectPavti={setSelectedPavti}
             onShareWhatsApp={handleOpenWhatsAppShare}
             onNavigate={setActiveTab}
@@ -1844,8 +2045,8 @@ export default function App() {
           <PublicLedgerView
             lang={lang}
             mandalConfig={mandalConfig}
-            verifiedDonations={verifiedDonations}
-            expenses={expenses}
+            verifiedDonations={filteredVerifiedDonations}
+            expenses={filteredExpenses}
             selectedPurpose={selectedPurpose}
             selectedYear={selectedYear}
             onSelectPavtiAndOpen={(pavti) => {
@@ -1861,8 +2062,8 @@ export default function App() {
           <KharchManagementView
             lang={lang}
             mandalConfig={mandalConfig}
-            verifiedDonations={verifiedDonations}
-            expenses={expenses}
+            verifiedDonations={filteredVerifiedDonations}
+            expenses={filteredExpenses}
             queueMetrics={queueMetrics}
             selectedPurpose={selectedPurpose}
             selectedYear={selectedYear}
@@ -1879,9 +2080,10 @@ export default function App() {
           <PendingQueueView
             lang={lang}
             mandalConfig={mandalConfig}
-            submissions={submissions}
+            submissions={filteredSubmissions}
             verifiedUtrs={verifiedUtrs}
-            auditLogs={auditLogs}
+            auditLogs={filteredAuditLogs}
+            initialPurpose={selectedPurpose !== 'ALL' ? selectedPurpose : undefined}
             isAdmin={isAdmin}
             onApproveSubmission={handleApproveSubmission}
             onPartialPledgePayment={handlePartialPledgePayment}
@@ -1898,8 +2100,8 @@ export default function App() {
           <CashHandledListView
             lang={lang}
             mandalConfig={mandalConfig}
-            verifiedDonations={verifiedDonations}
-            submissions={submissions}
+            verifiedDonations={filteredVerifiedDonations}
+            submissions={filteredSubmissions}
             isAdmin={isAdmin}
             onSaveMandalConfig={handleSaveMandalConfig}
             onSelectPavtiAndOpen={(pavti) => {

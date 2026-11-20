@@ -11,6 +11,9 @@ import {
   isOfficialUpiConfigured,
   parseDonationPurposes,
   formatDonationPurposeLabel,
+  matchesDonationPurpose,
+  extractRecordYear,
+  matchesYearFilter,
 } from '../types';
 import {
   formatINR,
@@ -1697,6 +1700,11 @@ interface ReceiptSubmittedProps {
   mandalConfig: MandalConfig;
   submission: DonationSubmission | null;
   verifiedDonations: PublicDonation[];
+  selectedPurpose?: string;
+  selectedYear?: string;
+  isGlobalFilterActive?: boolean;
+  activeFilterSummary?: string;
+  onResetGlobalFilters?: () => void;
   onSelectPavtiAndOpen: (pavti: PublicDonation) => void;
   onClearRecentSubmission?: () => void;
   onNavigate: (tab: AppTab) => void;
@@ -1713,6 +1721,11 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
   mandalConfig,
   submission,
   verifiedDonations,
+  selectedPurpose = 'ALL',
+  selectedYear = 'ALL',
+  isGlobalFilterActive = false,
+  activeFilterSummary = '',
+  onResetGlobalFilters,
   onSelectPavtiAndOpen,
   onClearRecentSubmission,
   onNavigate,
@@ -1727,12 +1740,50 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
   const [hasSearched, setHasSearched] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [trackError, setTrackError] = useState<string | null>(null);
+  const [hiddenByFilterCount, setHiddenByFilterCount] = useState<number>(0);
+
+  const fallbackYearAscii = useMemo(
+    () => getFestivalYearAscii(mandalConfig.festivalYear),
+    [mandalConfig.festivalYear]
+  );
+
+  const matchesActiveGlobalFilter = (rec: {
+    donationPurpose?: string;
+    donationDate?: string;
+    createdAt?: unknown;
+    pavtiNumber?: string;
+  }): boolean => {
+    return (
+      matchesDonationPurpose(rec.donationPurpose, selectedPurpose) &&
+      matchesYearFilter(extractRecordYear(rec, fallbackYearAscii), selectedYear)
+    );
+  };
 
   useEffect(() => {
     if (!hasSearched && submission?.trackingTokenHash) {
       setActiveTokenHash(submission.trackingTokenHash);
+    } else if (!hasSearched && !submission) {
+      setActiveTokenHash('');
     }
   }, [submission, hasSearched]);
+
+  // Clear previously displayed search record if Global Filter changes and it no longer matches
+  useEffect(() => {
+    if (liveTrackingDoc && !matchesActiveGlobalFilter(liveTrackingDoc)) {
+      setLiveTrackingDoc(null);
+      setActiveTokenHash('');
+    }
+    if (matchedResults.length > 0) {
+      const remaining = matchedResults.filter((m) => matchesActiveGlobalFilter(m));
+      if (remaining.length !== matchedResults.length) {
+        setMatchedResults(remaining);
+        if (remaining.length > 0 && (!liveTrackingDoc || !matchesActiveGlobalFilter(liveTrackingDoc))) {
+          setLiveTrackingDoc(remaining[0]);
+        }
+      }
+    }
+    setHiddenByFilterCount(0);
+  }, [selectedPurpose, selectedYear]);
 
   // Attach real-time PostgreSQL listener to /donationTracking/{activeTokenHash}
   useEffect(() => {
@@ -1878,20 +1929,30 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
         }
       }
 
-      if (foundRecord) {
+      const unfilteredCount = allMatches.length;
+      const scopedMatches = allMatches.filter((m) => matchesActiveGlobalFilter(m));
+      const hiddenCount = Math.max(0, unfilteredCount - scopedMatches.length);
+      setHiddenByFilterCount(hiddenCount);
+
+      if (scopedMatches.length > 0) {
+        const primary = scopedMatches[0];
         setActiveTokenHash(
-          foundRecord.trackingTokenHash && foundRecord.trackingTokenHash.length === 64
-            ? foundRecord.trackingTokenHash
+          primary.trackingTokenHash && primary.trackingTokenHash.length === 64
+            ? primary.trackingTokenHash
             : ''
         );
-        setLiveTrackingDoc(foundRecord);
-        setMatchedResults(allMatches);
+        setLiveTrackingDoc(primary);
+        setMatchedResults(scopedMatches);
       } else {
         setActiveTokenHash('');
         setLiveTrackingDoc(null);
         setMatchedResults([]);
         setTrackError(
-          lang === 'mr'
+          hiddenCount > 0 && isGlobalFilterActive
+            ? lang === 'mr'
+              ? `सध्याच्या ग्लोबल फिल्टरमध्ये (${activeFilterSummary}) ही पावती आढळली नाही. इतर वर्ष किंवा उत्सवातील ${hiddenCount} नोंद(ी) उपलब्ध आहेत.`
+              : `No receipt matched under the active Global Filter (${activeFilterSummary}). ${hiddenCount} matching record(s) exist in another Year or Festival.`
+            : lang === 'mr'
             ? 'या माहितीशी जुळणारी कोणतीही देणगी किंवा पावती नोंद सापडली नाही.'
             : 'No donation or receipt record matched the entered information.'
         );
@@ -2050,10 +2111,25 @@ export const ReceiptSubmittedView: React.FC<ReceiptSubmittedProps> = ({
         {trackError && (
           <div
             role="alert"
-            className="p-3 rounded-xl bg-[#ffdad6] text-[#93000a] text-xs font-semibold flex items-center gap-2"
+            className="p-3 rounded-xl bg-[#ffdad6] text-[#93000a] text-xs font-semibold flex flex-wrap items-center justify-between gap-2"
           >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{trackError}</span>
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px]">error</span>
+              <span>{trackError}</span>
+            </div>
+            {isGlobalFilterActive && onResetGlobalFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetGlobalFilters();
+                  setTrackError(null);
+                  setHiddenByFilterCount(0);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#fff8e1] border border-[#93000a]/20 text-[#802a00] text-xs font-extrabold cursor-pointer shrink-0"
+              >
+                {lang === 'mr' ? 'ग्लोबल फिल्टर रीसेट करा' : 'Reset Global Filters'}
+              </button>
+            )}
           </div>
         )}
 

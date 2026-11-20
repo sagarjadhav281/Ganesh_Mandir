@@ -1883,8 +1883,8 @@ export const PublicLedgerView: React.FC<PublicLedgerProps> = ({
             }`}
           >
             {lang === 'mr'
-              ? `१. प्रमाणित देणग्या व वस्तू (${verifiedDonations.length})`
-              : `1. Verified Donations & In-Kind (${verifiedDonations.length})`}
+              ? `१. प्रमाणित देणग्या व वस्तू (${scopedDonations.length})`
+              : `1. Verified Donations & In-Kind (${scopedDonations.length})`}
           </button>
           <button
             type="button"

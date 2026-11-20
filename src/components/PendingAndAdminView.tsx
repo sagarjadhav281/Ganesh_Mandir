@@ -7,8 +7,10 @@ import {
   VerifiedUtrLock,
   AuditLogEntry,
   isOfficialUpiConfigured,
+  parseDonationPurposes,
+  formatDonationPurposeLabel,
 } from '../types';
-import { formatINR, getFestivalYearAscii } from '../utils/helpers';
+import { formatINR, getFestivalYearAscii, getTodayDateInputValue } from '../utils/helpers';
 
 export interface AdminBankVerificationInput {
   bankStatementConfirmed: boolean;
@@ -23,6 +25,7 @@ interface PendingQueueProps {
   submissions: DonationSubmission[];
   verifiedUtrs: VerifiedUtrLock[];
   auditLogs: AuditLogEntry[];
+  initialPurpose?: string;
   isAdmin: boolean;
   onApproveSubmission: (
     sub: DonationSubmission,
@@ -90,6 +93,7 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
   submissions,
   verifiedUtrs,
   auditLogs,
+  initialPurpose,
   isAdmin,
   onApproveSubmission,
   onPartialPledgePayment,
@@ -125,6 +129,21 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
   const [partialPayNote, setPartialPayNote] = useState<string>('');
 
   // New Pledge form state
+  const donationPurposes = useMemo(
+    () => parseDonationPurposes(mandalConfig.donationPurposes),
+    [mandalConfig.donationPurposes]
+  );
+  const [pledgePurpose, setPledgePurpose] = useState<string>(
+    () =>
+      initialPurpose ||
+      parseDonationPurposes(mandalConfig.donationPurposes)[0] ||
+      'Ganesh Utsav'
+  );
+  useEffect(() => {
+    if (initialPurpose && donationPurposes.includes(initialPurpose)) {
+      setPledgePurpose(initialPurpose);
+    }
+  }, [initialPurpose, donationPurposes]);
   const [pledgeDonor, setPledgeDonor] = useState('');
   const [pledgeAddress, setPledgeAddress] = useState('');
   const [pledgePhone, setPledgePhone] = useState('');
@@ -282,6 +301,8 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
         address: pledgeAddress.trim(),
         phone: pledgePhone.trim() || 'N/A-PLEDGE',
         gotra: '',
+        donationPurpose: pledgePurpose || donationPurposes[0] || 'Ganesh Utsav',
+        donationDate: getTodayDateInputValue(),
         donationType: 'monetary',
         paymentMode: 'pledge',
         amount: cleanPledgeAmt,
@@ -1102,21 +1123,35 @@ export const PendingQueueView: React.FC<PendingQueueProps> = ({
                   </option>
                 </select>
               </div>
-              <div className="flex justify-between items-center gap-3">
-                <input
-                  type="text"
-                  value={pledgeNote}
-                  onChange={(e) => setPledgeNote(e.target.value)}
-                  placeholder={lang === 'mr' ? 'प्रायोजक तपशील' : 'Sponsorship / Seva Note'}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={!isAdmin || isBusyId === 'creating_pledge'}
-                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={pledgePurpose}
+                  onChange={(e) => setPledgePurpose(e.target.value)}
+                  aria-label={lang === 'mr' ? 'देणगीचे उद्दिष्ट / उत्सव' : 'Donation Purpose / Festival'}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] bg-white text-sm font-semibold"
                 >
-                  {lang === 'mr' ? 'येणे नोंदवा' : 'Save Pledge'}
-                </button>
+                  {donationPurposes.map((purpose) => (
+                    <option key={purpose} value={purpose}>
+                      {formatDonationPurposeLabel(purpose, lang)}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex justify-between items-center gap-3">
+                  <input
+                    type="text"
+                    value={pledgeNote}
+                    onChange={(e) => setPledgeNote(e.target.value)}
+                    placeholder={lang === 'mr' ? 'प्रायोजक तपशील' : 'Sponsorship / Seva Note'}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#e2d9cc] text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!isAdmin || isBusyId === 'creating_pledge'}
+                    className="min-h-[44px] px-5 py-2 rounded-full bg-[#e65100] text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {lang === 'mr' ? 'येणे नोंदवा' : 'Save Pledge'}
+                  </button>
+                </div>
               </div>
             </form>
           )}
