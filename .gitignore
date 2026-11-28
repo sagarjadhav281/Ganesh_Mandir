@@ -12,4 +12,5 @@ private_storage/
 .aistudio/
 bun.lock
 bun.lockb
+data/
 

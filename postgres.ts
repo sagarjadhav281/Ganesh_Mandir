@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import type { Express, Request } from 'express';
 import pg from 'pg';
 import { normalizePavtiPrefix } from './src/utils/helpers.js';
+import { localFallbackStore } from './localFallbackStore.js';
 
 const { Pool } = pg;
 
@@ -95,6 +96,53 @@ function invalidateSessionCache(tokenHash?: string) {
     sessionCache.delete(tokenHash);
   } else {
     sessionCache.clear();
+  }
+}
+
+const PG_UNAVAILABLE_COOLDOWN_MS = 60_000;
+let pgUnavailableUntil = 0;
+
+function isPgConnectivityOrQuotaError(error: unknown): boolean {
+  const err = error as { code?: string; message?: string } | null;
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return (
+    code === '53000' ||
+    code === '53300' ||
+    code === '57P01' ||
+    code === '08006' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'ETIMEDOUT' ||
+    /exceeded the quota|connection terminated|timeout expired|connect ECONN/i.test(msg)
+  );
+}
+
+function markPostgresUnavailable(error: unknown) {
+  const wasAvailable = Date.now() >= pgUnavailableUntil;
+  pgUnavailableUntil = Date.now() + PG_UNAVAILABLE_COOLDOWN_MS;
+  initialized = null;
+  if (wasAvailable) {
+    console.warn(
+      'PostgreSQL unavailable; serving requests from persistent local fallback store:',
+      (error as { message?: string })?.message || String(error)
+    );
+  }
+}
+
+async function ensurePostgresReady(): Promise<boolean> {
+  if (Date.now() < pgUnavailableUntil) {
+    return false;
+  }
+  try {
+    await initPostgres();
+    return true;
+  } catch (error) {
+    if (isPgConnectivityOrQuotaError(error)) {
+      markPostgresUnavailable(error);
+      return false;
+    }
+    throw error;
   }
 }
 
@@ -268,35 +316,77 @@ export async function verifyPostgresSession(req: Request) {
   if (cached && Date.now() <= cached.expiresAt) {
     return cached.user;
   }
-  await initPostgres();
-  const result = await pool.query(
-    `SELECT u.id,u.username,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
-    [hash]
-  );
-  const user = result.rows[0] || null;
-  sessionCache.set(hash, { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
-  return user;
+  const pgReady = await ensurePostgresReady();
+  if (!pgReady) {
+    const fallbackUser = localFallbackStore.verifySessionToken(token);
+    sessionCache.set(hash, { user: fallbackUser, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+    return fallbackUser;
+  }
+  try {
+    const result = await pool.query(
+      `SELECT u.id,u.username,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
+      [hash]
+    );
+    const user = result.rows[0] || null;
+    sessionCache.set(hash, { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+    return user;
+  } catch (error) {
+    if (isPgConnectivityOrQuotaError(error)) {
+      markPostgresUnavailable(error);
+      return localFallbackStore.verifySessionToken(token);
+    }
+    throw error;
+  }
 }
 
 export async function verifyPostgresBearer(authorization?: string) {
-  await initPostgres();
   const token = String(authorization || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return { authorized: false, error: 'Missing administrator session.' };
+  const pgReady = await ensurePostgresReady();
+  if (!pgReady) {
+    const user = localFallbackStore.verifySessionToken(token);
+    return user
+      ? {
+          authorized: true,
+          uid: user.id,
+          email: user.email,
+          provider: 'password',
+          authTime: Math.floor(new Date(user.created_at).getTime() / 1000),
+        }
+      : { authorized: false, error: 'Administrator session expired or invalid.' };
+  }
   const hash = crypto.createHash('sha256').update(token).digest('hex');
-  const result = await pool.query(
-    `SELECT u.id,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
-    [hash]
-  );
-  const user = result.rows[0];
-  return user
-    ? {
-        authorized: true,
-        uid: user.id,
-        email: user.email,
-        provider: 'password',
-        authTime: Math.floor(new Date(user.created_at).getTime() / 1000),
-      }
-    : { authorized: false, error: 'Administrator session expired or invalid.' };
+  try {
+    const result = await pool.query(
+      `SELECT u.id,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
+      [hash]
+    );
+    const user = result.rows[0];
+    return user
+      ? {
+          authorized: true,
+          uid: user.id,
+          email: user.email,
+          provider: 'password',
+          authTime: Math.floor(new Date(user.created_at).getTime() / 1000),
+        }
+      : { authorized: false, error: 'Administrator session expired or invalid.' };
+  } catch (error) {
+    if (isPgConnectivityOrQuotaError(error)) {
+      markPostgresUnavailable(error);
+      const user = localFallbackStore.verifySessionToken(token);
+      return user
+        ? {
+            authorized: true,
+            uid: user.id,
+            email: user.email,
+            provider: 'password',
+            authTime: Math.floor(new Date(user.created_at).getTime() / 1000),
+          }
+        : { authorized: false, error: 'Administrator session expired or invalid.' };
+    }
+    throw error;
+  }
 }
 
 const publicRead = new Set(['mandalConfig', 'publicDonations', 'expenses', 'queueMetrics', 'donationTracking']);
@@ -305,9 +395,12 @@ const publicWrite = new Set(['donationSubmissions', 'donationTracking', 'payment
 export function registerPostgresRoutes(app: Express) {
   app.post('/api/auth/login', async (req, res, next) => {
     try {
-      await initPostgres();
       const username = String(req.body?.username || '').trim().toLowerCase();
       const password = String(req.body?.password || '');
+      if (!(await ensurePostgresReady())) {
+        const outcome = localFallbackStore.loginAdmin(username, password);
+        return void res.status(outcome.status).json(outcome.body);
+      }
       const configuredEmail = String(process.env.ADMIN_EMAIL || 'jadhavsagar281@gmail.com').trim().toLowerCase();
       const configuredAdminId = String(process.env.ADMIN_ID || 'ynXkw20n8wdlXG8QjttHw8Mw05q2').trim();
 
@@ -403,8 +496,11 @@ export function registerPostgresRoutes(app: Express) {
       if (token) {
         const hash = crypto.createHash('sha256').update(token).digest('hex');
         invalidateSessionCache(hash);
-        await initPostgres();
-        await pool.query('DELETE FROM admin_sessions WHERE token_hash=$1', [hash]);
+        if (!(await ensurePostgresReady())) {
+          localFallbackStore.logoutSession(token);
+        } else {
+          await pool.query('DELETE FROM admin_sessions WHERE token_hash=$1', [hash]);
+        }
       }
       res.json({ ok: true });
     } catch (error) {
@@ -419,6 +515,11 @@ export function registerPostgresRoutes(app: Express) {
       const password = String(req.body?.password || '');
       if (password.length < 8) {
         return void res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      }
+      if (!(await ensurePostgresReady())) {
+        localFallbackStore.updateAdminPassword(user.id, password);
+        invalidateSessionCache();
+        return void res.json({ ok: true });
       }
       const salt = crypto.randomBytes(16).toString('hex');
       const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -447,7 +548,13 @@ export function registerPostgresRoutes(app: Express) {
       if (cached.hit) {
         return void res.json({ documents: cached.value });
       }
-      await initPostgres();
+      if (!(await ensurePostgresReady())) {
+        const docs = localFallbackStore
+          .listDocuments(colName)
+          .map((row) => ({ id: row.id, data: row.data }));
+        setCachedRead(cacheKey, docs);
+        return void res.json({ documents: docs });
+      }
       const result = await pool.query(
         'SELECT id,data FROM app_documents WHERE collection=$1 ORDER BY updated_at DESC',
         [colName]
@@ -455,13 +562,19 @@ export function registerPostgresRoutes(app: Express) {
       setCachedRead(cacheKey, result.rows);
       res.json({ documents: result.rows });
     } catch (error) {
+      if (isPgConnectivityOrQuotaError(error)) {
+        markPostgresUnavailable(error);
+        const docs = localFallbackStore
+          .listDocuments(req.params.collection)
+          .map((row) => ({ id: row.id, data: row.data }));
+        return void res.json({ documents: docs });
+      }
       next(error);
     }
   });
 
   app.get('/api/tracking/search', async (req, res, next) => {
     try {
-      await initPostgres();
       const toAsciiDigits = (str: string) =>
         str.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
 
@@ -477,17 +590,34 @@ export function registerPostgresRoutes(app: Express) {
         return void res.json({ tracking: null, matches: [] });
       }
 
-      const [subResult, pubResult, trackResult] = await Promise.all([
-        pool.query(
-          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationSubmissions' ORDER BY updated_at DESC`
-        ),
-        pool.query(
-          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'publicDonations' ORDER BY updated_at DESC`
-        ),
-        pool.query(
-          `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationTracking' ORDER BY updated_at DESC`
-        ),
-      ]);
+      let subRows: any[];
+      let pubRows: any[];
+      let trackRows: any[];
+
+      if (!(await ensurePostgresReady())) {
+        subRows = localFallbackStore.listDocuments('donationSubmissions');
+        pubRows = localFallbackStore.listDocuments('publicDonations');
+        trackRows = localFallbackStore.listDocuments('donationTracking');
+      } else {
+        const [subResult, pubResult, trackResult] = await Promise.all([
+          pool.query(
+            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationSubmissions' ORDER BY updated_at DESC`
+          ),
+          pool.query(
+            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'publicDonations' ORDER BY updated_at DESC`
+          ),
+          pool.query(
+            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationTracking' ORDER BY updated_at DESC`
+          ),
+        ]);
+        subRows = subResult.rows;
+        pubRows = pubResult.rows;
+        trackRows = trackResult.rows;
+      }
+
+      const subResult = { rows: subRows };
+      const pubResult = { rows: pubRows };
+      const trackResult = { rows: trackRows };
 
       // Map of pavtiNumber (lowercase) -> publicDonations row id
       const pubByPavti = new Map<string, { id: string; data: any }>();
@@ -761,12 +891,18 @@ export function registerPostgresRoutes(app: Express) {
         return void res.json({ document: cached.value });
       }
 
-      await initPostgres();
+      const pgReady = await ensurePostgresReady();
 
       if (colName === 'queueMetrics' && docId === 'main') {
-        const subRows = await pool.query(
-          `SELECT id, data FROM app_documents WHERE collection = 'donationSubmissions'`
-        );
+        const subRows = pgReady
+          ? await pool.query(
+              `SELECT id, data FROM app_documents WHERE collection = 'donationSubmissions'`
+            )
+          : {
+              rows: localFallbackStore
+                .listDocuments('donationSubmissions')
+                .map((r) => ({ id: r.id, data: r.data })),
+            };
         type MetricBucket = {
           pendingUpiAmount: number;
           pendingUpiCount: number;
@@ -840,6 +976,12 @@ export function registerPostgresRoutes(app: Express) {
         return void res.json({ document: metricsDoc });
       }
 
+      if (!pgReady) {
+        const docVal = localFallbackStore.getDocumentRow(colName, docId)?.data || null;
+        setCachedRead(cacheKey, docVal);
+        return void res.json({ document: docVal });
+      }
+
       const result = await pool.query(
         'SELECT data FROM app_documents WHERE collection=$1 AND id=$2',
         [colName, docId]
@@ -848,19 +990,38 @@ export function registerPostgresRoutes(app: Express) {
       setCachedRead(cacheKey, docVal);
       res.json({ document: docVal });
     } catch (error) {
+      if (isPgConnectivityOrQuotaError(error)) {
+        markPostgresUnavailable(error);
+        const docVal =
+          localFallbackStore.getDocumentRow(req.params.collection, req.params.id)?.data || null;
+        return void res.json({ document: docVal });
+      }
       next(error);
     }
   });
 
   app.put('/api/documents/:collection/:id', async (req, res, next) => {
     try {
-      await initPostgres();
       const admin = await verifyPostgresSession(req);
       if (!admin && !publicWrite.has(req.params.collection)) {
         return void res.status(403).json({ error: 'Forbidden' });
       }
       const data = req.body?.data || {};
       const merge = Boolean(req.body?.merge);
+      if (!(await ensurePostgresReady())) {
+        const outcome = localFallbackStore.putDocument(
+          req.params.collection,
+          req.params.id,
+          data,
+          merge,
+          Boolean(admin)
+        );
+        if (!outcome.ok) {
+          return void res.status(outcome.status).json({ error: outcome.error });
+        }
+        invalidateDocumentCache();
+        return void res.json({ ok: true });
+      }
       if (!admin) {
         if (merge) return void res.status(403).json({ error: 'Public updates are forbidden' });
         const inserted = await pool.query(
@@ -886,8 +1047,6 @@ export function registerPostgresRoutes(app: Express) {
   app.post('/api/documents/batch', async (req, res, next) => {
     let client: any;
     try {
-      await initPostgres();
-      client = await pool.connect();
       const admin = await verifyPostgresSession(req);
       const operations = Array.isArray(req.body?.operations) ? req.body.operations : [];
       if (
@@ -899,6 +1058,15 @@ export function registerPostgresRoutes(app: Express) {
       ) {
         return void res.status(403).json({ error: 'Forbidden' });
       }
+      if (!(await ensurePostgresReady())) {
+        const outcome = localFallbackStore.batchDocuments(operations, Boolean(admin));
+        if (!outcome.ok) {
+          return void res.status(outcome.status).json({ error: outcome.error });
+        }
+        invalidateDocumentCache();
+        return void res.json({ ok: true });
+      }
+      client = await pool.connect();
       await client.query('BEGIN');
       for (const op of operations) {
         if (!admin) {
@@ -935,7 +1103,9 @@ export function registerPostgresRoutes(app: Express) {
 
 export const postgresStorageBackend = {
   async uploadWriteOnce(input: any) {
-    await initPostgres();
+    if (!(await ensurePostgresReady())) {
+      return localFallbackStore.uploadWriteOnce(input);
+    }
     try {
       const generation = String(Date.now());
       await pool.query(
@@ -957,6 +1127,10 @@ export const postgresStorageBackend = {
         sizeBytes: input.buffer.length,
       };
     } catch (error: any) {
+      if (isPgConnectivityOrQuotaError(error)) {
+        markPostgresUnavailable(error);
+        return localFallbackStore.uploadWriteOnce(input);
+      }
       if (error?.code === '23505') {
         return { status: 'conflict', error: 'Write-once proof already exists.' };
       }
@@ -964,7 +1138,9 @@ export const postgresStorageBackend = {
     }
   },
   async downloadProof(input: any) {
-    await initPostgres();
+    if (!(await ensurePostgresReady())) {
+      return localFallbackStore.downloadProof(input.proofId);
+    }
     const result = await pool.query('SELECT * FROM private_proofs WHERE proof_id=$1', [
       input.proofId,
     ]);
@@ -983,7 +1159,10 @@ export const postgresStorageBackend = {
 
 export function createPostgresTransactionalAdapter() {
   const get = async (collection: string, id: string) => {
-    await initPostgres();
+    if (!(await ensurePostgresReady())) {
+      const row = localFallbackStore.getDocumentRow(collection, id);
+      return row ? { data: row.data, updated_at: row.updated_at } : null;
+    }
     const r = await pool.query(
       'SELECT data,updated_at FROM app_documents WHERE collection=$1 AND id=$2',
       [collection, id]
@@ -1017,7 +1196,11 @@ export function createPostgresTransactionalAdapter() {
         : null;
     },
     async commitApprovalTransaction(params: any) {
-      await initPostgres();
+      if (!(await ensurePostgresReady())) {
+        const res = localFallbackStore.commitApprovalTransaction(params);
+        if (res.committed) invalidateDocumentCache();
+        return res;
+      }
       const client = await pool.connect();
       try {
         await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
@@ -1104,7 +1287,11 @@ export function createPostgresTransactionalAdapter() {
       }
     },
     async commitCounterPavtiTransaction(params: any) {
-      await initPostgres();
+      if (!(await ensurePostgresReady())) {
+        const res = localFallbackStore.commitCounterPavtiTransaction(params);
+        if (res.committed) invalidateDocumentCache();
+        return res;
+      }
       const client = await pool.connect();
       try {
         await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
