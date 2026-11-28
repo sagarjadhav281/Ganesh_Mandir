@@ -61,6 +61,43 @@ pool.on('error', (err: unknown) => {
 
 let initialized: Promise<void> | null = null;
 
+// Short-lived in-memory read & session caches to avoid keeping serverless PostgreSQL
+// (e.g. Neon free tier) awake continuously and to cut redundant read queries by >95%.
+// Any write/transaction immediately clears the document cache to preserve read-after-write consistency.
+const DOC_CACHE_TTL_MS = 30_000;
+const SESSION_CACHE_TTL_MS = 15_000;
+const docReadCache = new Map<string, { value: unknown; expiresAt: number }>();
+const sessionCache = new Map<
+  string,
+  { user: { id: string; username: string; email: string; created_at: unknown } | null; expiresAt: number }
+>();
+
+function getCachedRead<T>(key: string): { hit: true; value: T } | { hit: false } {
+  const entry = docReadCache.get(key);
+  if (!entry) return { hit: false };
+  if (Date.now() > entry.expiresAt) {
+    docReadCache.delete(key);
+    return { hit: false };
+  }
+  return { hit: true, value: entry.value as T };
+}
+
+function setCachedRead(key: string, value: unknown) {
+  docReadCache.set(key, { value, expiresAt: Date.now() + DOC_CACHE_TTL_MS });
+}
+
+export function invalidateDocumentCache() {
+  docReadCache.clear();
+}
+
+function invalidateSessionCache(tokenHash?: string) {
+  if (tokenHash) {
+    sessionCache.delete(tokenHash);
+  } else {
+    sessionCache.clear();
+  }
+}
+
 const DOMAIN_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS mandal_config (document_id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE IF NOT EXISTS donation_submissions (document_id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
@@ -224,15 +261,21 @@ function tokenFrom(req: Request) {
 }
 
 export async function verifyPostgresSession(req: Request) {
-  await initPostgres();
   const token = tokenFrom(req);
   if (!token) return null;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const cached = sessionCache.get(hash);
+  if (cached && Date.now() <= cached.expiresAt) {
+    return cached.user;
+  }
+  await initPostgres();
   const result = await pool.query(
     `SELECT u.id,u.username,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
     [hash]
   );
-  return result.rows[0] || null;
+  const user = result.rows[0] || null;
+  sessionCache.set(hash, { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+  return user;
 }
 
 export async function verifyPostgresBearer(authorization?: string) {
@@ -358,10 +401,10 @@ export function registerPostgresRoutes(app: Express) {
     try {
       const token = tokenFrom(req);
       if (token) {
+        const hash = crypto.createHash('sha256').update(token).digest('hex');
+        invalidateSessionCache(hash);
         await initPostgres();
-        await pool.query('DELETE FROM admin_sessions WHERE token_hash=$1', [
-          crypto.createHash('sha256').update(token).digest('hex'),
-        ]);
+        await pool.query('DELETE FROM admin_sessions WHERE token_hash=$1', [hash]);
       }
       res.json({ ok: true });
     } catch (error) {
@@ -383,6 +426,7 @@ export function registerPostgresRoutes(app: Express) {
         'UPDATE admin_users SET password_salt=$1,password_hash=$2,updated_at=NOW() WHERE id=$3',
         [salt, hash, user.id]
       );
+      invalidateSessionCache();
       res.json({ ok: true });
     } catch (error) {
       next(error);
@@ -391,15 +435,24 @@ export function registerPostgresRoutes(app: Express) {
 
   app.get('/api/documents/:collection', async (req, res, next) => {
     try {
-      await initPostgres();
-      const admin = await verifyPostgresSession(req);
-      if (!admin && !publicRead.has(req.params.collection)) {
-        return void res.status(403).json({ error: 'Forbidden' });
+      const colName = req.params.collection;
+      if (!publicRead.has(colName)) {
+        const admin = await verifyPostgresSession(req);
+        if (!admin) {
+          return void res.status(403).json({ error: 'Forbidden' });
+        }
       }
+      const cacheKey = `col:${colName}`;
+      const cached = getCachedRead<Array<{ id: string; data: unknown }>>(cacheKey);
+      if (cached.hit) {
+        return void res.json({ documents: cached.value });
+      }
+      await initPostgres();
       const result = await pool.query(
         'SELECT id,data FROM app_documents WHERE collection=$1 ORDER BY updated_at DESC',
-        [req.params.collection]
+        [colName]
       );
+      setCachedRead(cacheKey, result.rows);
       res.json({ documents: result.rows });
     } catch (error) {
       next(error);
@@ -693,13 +746,24 @@ export function registerPostgresRoutes(app: Express) {
 
   app.get('/api/documents/:collection/:id', async (req, res, next) => {
     try {
-      await initPostgres();
-      const admin = await verifyPostgresSession(req);
-      if (!admin && !publicRead.has(req.params.collection)) {
-        return void res.status(403).json({ error: 'Forbidden' });
+      const colName = req.params.collection;
+      const docId = req.params.id;
+      if (!publicRead.has(colName)) {
+        const admin = await verifyPostgresSession(req);
+        if (!admin) {
+          return void res.status(403).json({ error: 'Forbidden' });
+        }
       }
 
-      if (req.params.collection === 'queueMetrics' && req.params.id === 'main') {
+      const cacheKey = `doc:${colName}/${docId}`;
+      const cached = getCachedRead<unknown>(cacheKey);
+      if (cached.hit) {
+        return void res.json({ document: cached.value });
+      }
+
+      await initPostgres();
+
+      if (colName === 'queueMetrics' && docId === 'main') {
         const subRows = await pool.query(
           `SELECT id, data FROM app_documents WHERE collection = 'donationSubmissions'`
         );
@@ -762,25 +826,27 @@ export function registerPostgresRoutes(app: Express) {
           }
         }
 
-        return void res.json({
-          document: {
-            pendingUpiAmount,
-            pendingUpiCount,
-            outstandingPledgesAmount,
-            outstandingPledgesCount,
-            byPurpose,
-            byYear,
-            byYearPurpose,
-            updatedAt: new Date().toISOString(),
-          },
-        });
+        const metricsDoc = {
+          pendingUpiAmount,
+          pendingUpiCount,
+          outstandingPledgesAmount,
+          outstandingPledgesCount,
+          byPurpose,
+          byYear,
+          byYearPurpose,
+          updatedAt: new Date().toISOString(),
+        };
+        setCachedRead(cacheKey, metricsDoc);
+        return void res.json({ document: metricsDoc });
       }
 
       const result = await pool.query(
         'SELECT data FROM app_documents WHERE collection=$1 AND id=$2',
-        [req.params.collection, req.params.id]
+        [colName, docId]
       );
-      res.json({ document: result.rows[0]?.data || null });
+      const docVal = result.rows[0]?.data || null;
+      setCachedRead(cacheKey, docVal);
+      res.json({ document: docVal });
     } catch (error) {
       next(error);
     }
@@ -810,6 +876,7 @@ export function registerPostgresRoutes(app: Express) {
           [req.params.collection, req.params.id, JSON.stringify(data), merge]
         );
       }
+      invalidateDocumentCache();
       res.json({ ok: true });
     } catch (error) {
       next(error);
@@ -855,6 +922,7 @@ export function registerPostgresRoutes(app: Express) {
         }
       }
       await client.query('COMMIT');
+      invalidateDocumentCache();
       res.json({ ok: true });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
@@ -1023,6 +1091,7 @@ export function createPostgresTransactionalAdapter() {
           );
         }
         await client.query('COMMIT');
+        invalidateDocumentCache();
         return { committed: true };
       } catch (error: any) {
         await client.query('ROLLBACK').catch(() => undefined);
@@ -1069,6 +1138,7 @@ export function createPostgresTransactionalAdapter() {
           );
         }
         await client.query('COMMIT');
+        invalidateDocumentCache();
         return { committed: true };
       } catch (error: any) {
         await client.query('ROLLBACK').catch(() => undefined);

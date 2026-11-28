@@ -14,6 +14,7 @@ import {
   updateDoc,
   writeBatch,
   onSnapshot,
+  refreshSnapshots,
   serverTimestamp,
   query,
   orderBy,
@@ -93,9 +94,13 @@ const ADMIN_LOGIN_EMAIL = (
   ''
 ).trim();
 const RECENT_SUBMISSION_STORAGE_KEY = 'ssgm_recent_submission_v2';
-type PublicDataState = 'loading' | 'ready' | 'empty' | 'missing' | 'incomplete' | 'stale' | 'permission' | 'network';
+type PublicDataState = 'loading' | 'ready' | 'empty' | 'missing' | 'incomplete' | 'stale' | 'permission' | 'quota' | 'network';
 const describeDataError = (error: { code?: string }): PublicDataState =>
-  error.code === 'permission-denied' ? 'permission' : 'network';
+  error.code === 'permission-denied'
+    ? 'permission'
+    : error.code === 'DB_QUOTA_EXCEEDED'
+    ? 'quota'
+    : 'network';
 
 export default function App() {
   const [lang, setLang] = useState<Language>('mr');
@@ -2260,11 +2265,39 @@ export default function App() {
         )}
         {(activeTab === 'overview' || activeTab === 'ledger') && !publicDataReady && (
           <section role="status" aria-live="polite" className="max-w-5xl mx-auto m-4 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950">
-            <h2 className="font-bold">{lang === 'mr' ? 'डॅशबोर्ड सेटअप अपूर्ण आहे' : 'Dashboard setup is incomplete'}</h2>
-            <p>{lang === 'mr' ? 'खालील माहिती उपलब्ध झाल्यावर अचूक शिल्लक आणि ताळमेळ दाखवला जाईल.' : 'The dashboard will show balances and reconciliation after the items below are available.'}</p>
-            <ul className="mt-2 list-disc pl-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold">
+                  {Object.values(publicDataStates).includes('quota')
+                    ? lang === 'mr'
+                      ? 'डेटाबेस कोटा मर्यादा पूर्ण झाली आहे (Neon PostgreSQL)'
+                      : 'Database Quota Exceeded (Neon PostgreSQL)'
+                    : lang === 'mr'
+                    ? 'डॅशबोर्ड सेटअप अपूर्ण आहे'
+                    : 'Dashboard setup is incomplete'}
+                </h2>
+                <p className="mt-1 text-sm">
+                  {Object.values(publicDataStates).includes('quota')
+                    ? lang === 'mr'
+                      ? 'तुमच्या Neon PostgreSQL डेटाबेसची मोफत मर्यादा (Quota) संपल्यामुळे सर्व्हरकडून डेटा लोड होऊ शकत नाही. कृपया Neon Console मध्ये प्लॅन अपग्रेड करा किंवा मासिक कोटा रीसेट होण्याची प्रतीक्षा करा; त्यानंतर सर्व नोंदी आपोआप दिसतील.'
+                      : 'Your Neon PostgreSQL database has exceeded its plan quota, so records cannot be loaded right now. Please upgrade the Neon plan or wait for the monthly quota reset; all existing records will reappear automatically.'
+                    : lang === 'mr'
+                    ? 'खालील माहिती उपलब्ध झाल्यावर अचूक शिल्लक आणि ताळमेळ दाखवला जाईल.'
+                    : 'The dashboard will show balances and reconciliation after the items below are available.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshSnapshots()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d85e08] hover:bg-[#b84c04] text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-[15px]">refresh</span>
+                <span>{lang === 'mr' ? 'पुन्हा प्रयत्न करा' : 'Retry'}</span>
+              </button>
+            </div>
+            <ul className="mt-2 list-disc pl-5 text-sm">
               {Object.entries(publicDataStates).filter(([, state]) => state !== 'ready' && state !== 'empty').map(([key, state]) => (
-                <li key={key}>{({ settings: lang === 'mr' ? 'अधिकृत सेटिंग्ज' : 'Official settings', donations: lang === 'mr' ? 'देणग्या' : 'Donations', expenses: lang === 'mr' ? 'खर्च' : 'Expenses', queue: lang === 'mr' ? 'प्रलंबित देणग्या' : 'Pending totals' } as Record<string, string>)[key]}: {({ loading: lang === 'mr' ? 'माहिती लोड होत आहे' : 'Loading', missing: lang === 'mr' ? 'नोंद उपलब्ध नाही; प्रशासकीय सेटअप आवश्यक' : 'Record missing; administrator setup required', incomplete: lang === 'mr' ? 'नोंदणी, पत्ता आणि UPI तपशील प्रशासकीय कक्षात पूर्ण करा' : 'Complete registration, address, and UPI in Admin Settings', stale: lang === 'mr' ? 'जुनी माहिती; सर्व्हरची पुष्टी बाकी' : 'Cached data; awaiting server confirmation', permission: lang === 'mr' ? 'वाचनाची परवानगी नाही' : 'Read permission denied', network: lang === 'mr' ? 'नेटवर्क किंवा सेवा उपलब्ध नाही' : 'Network or service unavailable' } as Record<string, string>)[state]}</li>
+                <li key={key}>{({ settings: lang === 'mr' ? 'अधिकृत सेटिंग्ज' : 'Official settings', donations: lang === 'mr' ? 'देणग्या' : 'Donations', expenses: lang === 'mr' ? 'खर्च' : 'Expenses', queue: lang === 'mr' ? 'प्रलंबित देणग्या' : 'Pending totals' } as Record<string, string>)[key]}: {({ loading: lang === 'mr' ? 'माहिती लोड होत आहे' : 'Loading', missing: lang === 'mr' ? 'नोंद उपलब्ध नाही; प्रशासकीय सेटअप आवश्यक' : 'Record missing; administrator setup required', incomplete: lang === 'mr' ? 'नोंदणी, पत्ता आणि UPI तपशील प्रशासकीय कक्षात पूर्ण करा' : 'Complete registration, address, and UPI in Admin Settings', stale: lang === 'mr' ? 'जुनी माहिती; सर्व्हरची पुष्टी बाकी' : 'Cached data; awaiting server confirmation', permission: lang === 'mr' ? 'वाचनाची परवानगी नाही' : 'Read permission denied', quota: lang === 'mr' ? 'डेटाबेस कोटा मर्यादा संपली आहे' : 'Database quota exceeded', network: lang === 'mr' ? 'नेटवर्क किंवा सेवा उपलब्ध नाही' : 'Network or service unavailable' } as Record<string, string>)[state]}</li>
               ))}
             </ul>
           </section>

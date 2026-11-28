@@ -131,6 +131,9 @@ async function listDocuments(ref: QueryRef) {
   };
 }
 
+const BASE_POLL_INTERVAL_MS = 60_000;
+const MAX_BACKOFF_INTERVAL_MS = 300_000;
+
 const activeSnapshotLoaders = new Set<() => void>();
 function notifySnapshots() {
   activeSnapshotLoaders.forEach((load) => {
@@ -142,6 +145,10 @@ function notifySnapshots() {
   });
 }
 
+export function refreshSnapshots() {
+  notifySnapshots();
+}
+
 export function onSnapshot(ref: QueryRef, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, options: Record<string, unknown>, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, ...args: any[]) {
@@ -149,28 +156,85 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
   const success = callbacks[0];
   const failure = callbacks[1];
   let stopped = false;
-  const load = async () => {
+  let inFlight = false;
+  let consecutiveFailures = 0;
+  let timerId: number | null = null;
+
+  const clearScheduled = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const scheduleNext = () => {
+    clearScheduled();
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    const delay =
+      consecutiveFailures > 0
+        ? Math.min(BASE_POLL_INTERVAL_MS * Math.pow(2, consecutiveFailures), MAX_BACKOFF_INTERVAL_MS)
+        : BASE_POLL_INTERVAL_MS;
+    timerId = window.setTimeout(() => {
+      void load(false);
+    }, delay);
+  };
+
+  const load = async (force = false) => {
+    if (stopped || inFlight) return;
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    inFlight = true;
+    clearScheduled();
     try {
       const value = ref.kind === 'doc' ? await getDoc(ref) : await listDocuments(ref);
+      consecutiveFailures = 0;
       if (!stopped) success?.(value);
-    } catch (error) {
+    } catch (err) {
+      consecutiveFailures = Math.min(consecutiveFailures + 1, 4);
       if (!stopped && failure) {
         try {
-          failure(error);
+          failure(err);
         } catch {
           // Prevent unhandled promise rejection inside polling loop
         }
       }
+    } finally {
+      inFlight = false;
+      scheduleNext();
     }
   };
-  const triggerLoad = () => { void load(); };
+
+  const triggerLoad = () => {
+    consecutiveFailures = 0;
+    void load(true);
+  };
+
+  const handleVisibilityChange = () => {
+    if (stopped) return;
+    if (document.visibilityState === 'visible') {
+      void load(true);
+    } else {
+      clearScheduled();
+    }
+  };
+
   activeSnapshotLoaders.add(triggerLoad);
-  void load();
-  const timer = window.setInterval(load, 5000);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+  void load(true);
+
   return () => {
     stopped = true;
+    clearScheduled();
     activeSnapshotLoaders.delete(triggerLoad);
-    window.clearInterval(timer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   };
 }
 

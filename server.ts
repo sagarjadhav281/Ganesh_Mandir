@@ -989,10 +989,30 @@ export function createApp(options: ServerStateOptions = {}): Express {
     res.status(404).json({ error: 'API endpoint not found.', code: 'NOT_FOUND' });
   });
   const handleApiError: ErrorRequestHandler = (error, _req, res, _next) => {
-    const status = error?.type === 'entity.too.large' ? 413 : error instanceof SyntaxError ? 400 : 503;
+    const errMsg = String(error?.message || '');
+    const isQuotaExceeded =
+      error?.code === '53000' || /exceeded the quota/i.test(errMsg);
+    const status =
+      error?.type === 'entity.too.large'
+        ? 413
+        : error instanceof SyntaxError
+        ? 400
+        : 503;
     res.status(status).json({
-      error: status === 400 ? 'Invalid JSON request.' : status === 413 ? 'Request is too large.' : 'Service unavailable. Please retry later.',
-      code: status === 400 ? 'INVALID_JSON' : status === 413 ? 'PAYLOAD_TOO_LARGE' : 'SERVICE_UNAVAILABLE',
+      error: isQuotaExceeded
+        ? 'Database quota exceeded on PostgreSQL host (Neon). Upgrade the database plan or wait for monthly quota reset.'
+        : status === 400
+        ? 'Invalid JSON request.'
+        : status === 413
+        ? 'Request is too large.'
+        : 'Service unavailable. Please retry later.',
+      code: isQuotaExceeded
+        ? 'DB_QUOTA_EXCEEDED'
+        : status === 400
+        ? 'INVALID_JSON'
+        : status === 413
+        ? 'PAYLOAD_TOO_LARGE'
+        : 'SERVICE_UNAVAILABLE',
     });
   };
   app.use(handleApiError);
