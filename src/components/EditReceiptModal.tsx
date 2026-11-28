@@ -110,9 +110,7 @@ export const EditReceiptModal: React.FC<EditReceiptModalProps> = ({
     return raw.toUpperCase().startsWith('N/A') ? '' : raw;
   });
   const [gotra, setGotra] = useState<string>(() => sub?.gotra || pub?.gotra || '');
-  const [publicDisplayConsent, setPublicDisplayConsent] = useState<boolean>(
-    () => sub?.publicDisplayConsent ?? pub?.publicDisplayConsent ?? true
-  );
+  const publicDisplayConsent = sub?.publicDisplayConsent ?? pub?.publicDisplayConsent ?? true;
   const [donationPurpose, setDonationPurpose] = useState<string>(initialPurpose);
   const [donationDate, setDonationDate] = useState<string>(
     () => sub?.donationDate || pub?.donationDate || getTodayDateInputValue()
@@ -696,20 +694,6 @@ export const EditReceiptModal: React.FC<EditReceiptModalProps> = ({
                 )}
               </div>
             </div>
-
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#5a4138] cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={publicDisplayConsent}
-                onChange={(e) => setPublicDisplayConsent(e.target.checked)}
-                className="w-4 h-4 accent-[#a43700]"
-              />
-              <span>
-                {lang === 'mr'
-                  ? 'सार्वजनिक व्यवहार सारांशात नाव दाखवण्याची संमती'
-                  : 'Consent to display donor name in Public Transaction Summary'}
-              </span>
-            </label>
           </div>
 
           {/* Section 3: Monetary Amount & Service Fund Classification */}
