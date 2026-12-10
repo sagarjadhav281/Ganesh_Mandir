@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "db:migrate": "psql \"$DATABASE_URL\" -f migrations/001_postgres.sql && psql \"$DATABASE_URL\" -f migrations/002_domain_tables.sql",
+    "db:export": "tsx scripts/export-db-migration.ts",
     "build": "vite build && npm run build:server",
     "build:server": "esbuild server.ts --bundle --platform=node --target=node24 --format=esm --packages=external --outfile=server.js",
     "pretest": "npm run build:server",

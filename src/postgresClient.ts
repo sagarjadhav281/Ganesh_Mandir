@@ -37,38 +37,116 @@ function authHeaders(): Record<string, string> {
   return sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
 }
 
-async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(init.headers || {}) },
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 403 && sessionToken && url.startsWith('/api/documents/')) {
-      sessionToken = '';
-      sessionStorage.removeItem('mandal_admin_session');
-      if (auth.currentUser) {
-        auth.currentUser = null;
-        notifyAuth();
-      }
-    }
-    const error = new Error(body.error || `Request failed (${response.status})`) as Error & { code?: string };
-    error.code = body.code || (response.status === 403 ? 'permission-denied' : 'network');
-    throw error;
+const REQUEST_TIMEOUT_MS = 15_000;
+const GET_RETRY_DELAYS_MS = [400, 1000];
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timeoutId);
   }
-  return body as T;
 }
 
-void jsonRequest<{ user: { uid: string; email: string; displayName?: string; authTime?: number } | null }>('/api/auth/me')
-  .then(({ user }) => {
-    if (!user && sessionToken) {
-      sessionToken = '';
-      sessionStorage.removeItem('mandal_admin_session');
+async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const method = String(init.method || 'GET').toUpperCase();
+  const isIdempotentGet = method === 'GET';
+  const maxAttempts = isIdempotentGet ? GET_RETRY_DELAYS_MS.length + 1 : 1;
+
+  let lastError: (Error & { code?: string }) | null = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, {
+        ...init,
+        cache: isIdempotentGet ? 'no-store' : init.cache,
+        headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(init.headers || {}) },
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 403 && sessionToken && url.startsWith('/api/documents/')) {
+          sessionToken = '';
+          sessionStorage.removeItem('mandal_admin_session');
+          if (auth.currentUser) {
+            auth.currentUser = null;
+            notifyAuth();
+          }
+        }
+        const error = new Error(body.error || `Request failed (${response.status})`) as Error & {
+          code?: string;
+          status?: number;
+        };
+        error.code = body.code || (response.status === 403 ? 'permission-denied' : 'network');
+        error.status = response.status;
+
+        const retryableStatus =
+          response.status === 500 ||
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504 ||
+          response.status === 408 ||
+          response.status === 429;
+        if (
+          isIdempotentGet &&
+          retryableStatus &&
+          body.code !== 'DB_QUOTA_EXCEEDED' &&
+          attempt < maxAttempts - 1
+        ) {
+          lastError = error;
+          await new Promise((resolve) => setTimeout(resolve, GET_RETRY_DELAYS_MS[attempt]));
+          continue;
+        }
+        throw error;
+      }
+      return body as T;
+    } catch (err) {
+      const normalized = (
+        err instanceof Error ? err : new Error(String(err))
+      ) as Error & { code?: string; status?: number };
+      if (!normalized.code) {
+        normalized.code = 'network';
+      }
+      const isNetworkOrAbort =
+        normalized.name === 'AbortError' ||
+        normalized.name === 'TypeError' ||
+        (normalized.code === 'network' && !normalized.status);
+      if (isIdempotentGet && isNetworkOrAbort && attempt < maxAttempts - 1) {
+        lastError = normalized;
+        await new Promise((resolve) => setTimeout(resolve, GET_RETRY_DELAYS_MS[attempt]));
+        continue;
+      }
+      throw normalized;
     }
-    auth.currentUser = user ? makeUser(user) : null;
-    notifyAuth();
-  })
-  .catch(() => { sessionToken = ''; sessionStorage.removeItem('mandal_admin_session'); auth.currentUser = null; notifyAuth(); });
+  }
+
+  throw lastError || Object.assign(new Error('Network request failed'), { code: 'network' });
+}
+
+if (sessionToken) {
+  void jsonRequest<{ user: { uid: string; email: string; displayName?: string; authTime?: number } | null }>('/api/auth/me')
+    .then(({ user }) => {
+      if (!user && sessionToken) {
+        sessionToken = '';
+        sessionStorage.removeItem('mandal_admin_session');
+      }
+      auth.currentUser = user ? makeUser(user) : null;
+      notifyAuth();
+    })
+    .catch((err) => {
+      // Only clear stored admin token if server explicitly rejected it; preserve session on transient network blips
+      if (err?.code === 'permission-denied' || err?.status === 401 || err?.status === 403) {
+        sessionToken = '';
+        sessionStorage.removeItem('mandal_admin_session');
+        auth.currentUser = null;
+      }
+      notifyAuth();
+    });
+}
 
 export function onIdTokenChanged(_auth: typeof auth, listener: (user: AppUser | null) => void) {
   listeners.add(listener);
@@ -132,7 +210,8 @@ async function listDocuments(ref: QueryRef) {
 }
 
 const BASE_POLL_INTERVAL_MS = 60_000;
-const MAX_BACKOFF_INTERVAL_MS = 300_000;
+const INITIAL_RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 25_000, 60_000];
+const MAX_BACKOFF_INTERVAL_MS = 180_000;
 
 const activeSnapshotLoaders = new Set<() => void>();
 function notifySnapshots() {
@@ -149,6 +228,12 @@ export function refreshSnapshots() {
   notifySnapshots();
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    notifySnapshots();
+  });
+}
+
 export function onSnapshot(ref: QueryRef, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, options: Record<string, unknown>, next: (value: any) => void, error?: (error: any) => void): () => void;
 export function onSnapshot(ref: QueryRef, ...args: any[]) {
@@ -157,6 +242,7 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
   const failure = callbacks[1];
   let stopped = false;
   let inFlight = false;
+  let hasSucceededOnce = false;
   let consecutiveFailures = 0;
   let timerId: number | null = null;
 
@@ -173,10 +259,18 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
     }
-    const delay =
-      consecutiveFailures > 0
-        ? Math.min(BASE_POLL_INTERVAL_MS * Math.pow(2, consecutiveFailures), MAX_BACKOFF_INTERVAL_MS)
-        : BASE_POLL_INTERVAL_MS;
+    let delay = BASE_POLL_INTERVAL_MS;
+    if (consecutiveFailures > 0) {
+      if (!hasSucceededOnce) {
+        const idx = Math.min(consecutiveFailures - 1, INITIAL_RETRY_DELAYS_MS.length - 1);
+        delay = INITIAL_RETRY_DELAYS_MS[idx];
+      } else {
+        delay = Math.min(
+          BASE_POLL_INTERVAL_MS * Math.pow(1.5, consecutiveFailures - 1),
+          MAX_BACKOFF_INTERVAL_MS
+        );
+      }
+    }
     timerId = window.setTimeout(() => {
       void load(false);
     }, delay);
@@ -191,10 +285,11 @@ export function onSnapshot(ref: QueryRef, ...args: any[]) {
     clearScheduled();
     try {
       const value = ref.kind === 'doc' ? await getDoc(ref) : await listDocuments(ref);
+      hasSucceededOnce = true;
       consecutiveFailures = 0;
       if (!stopped) success?.(value);
     } catch (err) {
-      consecutiveFailures = Math.min(consecutiveFailures + 1, 4);
+      consecutiveFailures = Math.min(consecutiveFailures + 1, 5);
       if (!stopped && failure) {
         try {
           failure(err);

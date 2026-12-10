@@ -54,7 +54,10 @@ const pool = new Pool({
   connectionString: pgConfig.connectionString,
   ssl: pgConfig.ssl,
   max: 10,
-  connectionTimeoutMillis: 15000,
+  idleTimeoutMillis: 20_000,
+  connectionTimeoutMillis: 15_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
 });
 pool.on('error', (err: unknown) => {
   console.error('Unexpected error on idle PostgreSQL pool client:', err);
@@ -68,6 +71,7 @@ let initialized: Promise<void> | null = null;
 const DOC_CACHE_TTL_MS = 30_000;
 const SESSION_CACHE_TTL_MS = 15_000;
 const docReadCache = new Map<string, { value: unknown; expiresAt: number }>();
+const lastLiveReadCache = new Map<string, unknown>();
 const sessionCache = new Map<
   string,
   { user: { id: string; username: string; email: string; created_at: unknown } | null; expiresAt: number }
@@ -85,6 +89,14 @@ function getCachedRead<T>(key: string): { hit: true; value: T } | { hit: false }
 
 function setCachedRead(key: string, value: unknown) {
   docReadCache.set(key, { value, expiresAt: Date.now() + DOC_CACHE_TTL_MS });
+  lastLiveReadCache.set(key, value);
+}
+
+function getFallbackOrLastLive<T>(key: string, fallback: () => T): T {
+  if (lastLiveReadCache.has(key)) {
+    return lastLiveReadCache.get(key) as T;
+  }
+  return fallback();
 }
 
 export function invalidateDocumentCache() {
@@ -99,8 +111,14 @@ function invalidateSessionCache(tokenHash?: string) {
   }
 }
 
-const PG_UNAVAILABLE_COOLDOWN_MS = 60_000;
+const PG_TRANSIENT_COOLDOWN_MS = 15_000;
+const PG_QUOTA_COOLDOWN_MS = 60_000;
 let pgUnavailableUntil = 0;
+
+function isPgQuotaError(error: unknown): boolean {
+  const err = error as { code?: string; message?: string } | null;
+  return String(err?.code || '') === '53000' || /exceeded the quota/i.test(String(err?.message || ''));
+}
 
 function isPgConnectivityOrQuotaError(error: unknown): boolean {
   const err = error as { code?: string; message?: string } | null;
@@ -110,23 +128,49 @@ function isPgConnectivityOrQuotaError(error: unknown): boolean {
     code === '53000' ||
     code === '53300' ||
     code === '57P01' ||
+    code === '57P03' ||
+    code === '08001' ||
+    code === '08003' ||
+    code === '08004' ||
     code === '08006' ||
+    code === '08P01' ||
     code === 'ECONNREFUSED' ||
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
     code === 'ENOTFOUND' ||
     code === 'ETIMEDOUT' ||
-    /exceeded the quota|connection terminated|timeout expired|connect ECONN/i.test(msg)
+    /exceeded the quota|connection terminated|client has encountered a connection error|socket hang up|timeout expired|connect ECONN|remaining connection slots|cannot connect now/i.test(
+      msg
+    )
   );
+}
+
+function isPgTransientRetryableError(error: unknown): boolean {
+  return isPgConnectivityOrQuotaError(error) && !isPgQuotaError(error);
 }
 
 function markPostgresUnavailable(error: unknown) {
   const wasAvailable = Date.now() >= pgUnavailableUntil;
-  pgUnavailableUntil = Date.now() + PG_UNAVAILABLE_COOLDOWN_MS;
+  const cooldown = isPgQuotaError(error) ? PG_QUOTA_COOLDOWN_MS : PG_TRANSIENT_COOLDOWN_MS;
+  pgUnavailableUntil = Date.now() + cooldown;
   initialized = null;
   if (wasAvailable) {
     console.warn(
-      'PostgreSQL unavailable; serving requests from persistent local fallback store:',
+      'PostgreSQL unavailable; serving requests from fallback store:',
       (error as { message?: string })?.message || String(error)
     );
+  }
+}
+
+async function pgQueryWithRetry(text: string, values?: unknown[]) {
+  try {
+    return await pool.query(text, values);
+  } catch (error) {
+    if (isPgTransientRetryableError(error)) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return await pool.query(text, values);
+    }
+    throw error;
   }
 }
 
@@ -138,6 +182,21 @@ async function ensurePostgresReady(): Promise<boolean> {
     await initPostgres();
     return true;
   } catch (error) {
+    if (isPgTransientRetryableError(error)) {
+      // Retry once after brief delay (e.g. Neon waking up from scale-to-zero)
+      initialized = null;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      try {
+        await initPostgres();
+        return true;
+      } catch (retryError) {
+        if (isPgConnectivityOrQuotaError(retryError)) {
+          markPostgresUnavailable(retryError);
+          return false;
+        }
+        throw retryError;
+      }
+    }
     if (isPgConnectivityOrQuotaError(error)) {
       markPostgresUnavailable(error);
       return false;
@@ -235,6 +294,16 @@ export function initPostgres() {
   if (!initialized) {
     initialized = (async () => {
       requireDatabaseUrl();
+      // Fast-path: if core tables already exist, skip DDL (especially DROP/CREATE TRIGGER)
+      // to prevent ACCESS EXCLUSIVE lock contention and speed up serverless cold starts.
+      const existingCheck = await pool.query(
+        `SELECT to_regclass('public.app_documents') AS docs, to_regclass('public.admin_users') AS admins, to_regclass('public.private_proofs') AS proofs`
+      );
+      const existing = existingCheck.rows[0];
+      if (existing?.docs && existing?.admins && existing?.proofs) {
+        return;
+      }
+
       await pool.query(`
         CREATE TABLE IF NOT EXISTS app_documents (
           collection TEXT NOT NULL,
@@ -323,7 +392,7 @@ export async function verifyPostgresSession(req: Request) {
     return fallbackUser;
   }
   try {
-    const result = await pool.query(
+    const result = await pgQueryWithRetry(
       `SELECT u.id,u.username,u.email,s.created_at FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
       [hash]
     );
@@ -549,13 +618,14 @@ export function registerPostgresRoutes(app: Express) {
         return void res.json({ documents: cached.value });
       }
       if (!(await ensurePostgresReady())) {
-        const docs = localFallbackStore
-          .listDocuments(colName)
-          .map((row) => ({ id: row.id, data: row.data }));
-        setCachedRead(cacheKey, docs);
+        const docs = getFallbackOrLastLive(cacheKey, () =>
+          localFallbackStore
+            .listDocuments(colName)
+            .map((row) => ({ id: row.id, data: row.data }))
+        );
         return void res.json({ documents: docs });
       }
-      const result = await pool.query(
+      const result = await pgQueryWithRetry(
         'SELECT id,data FROM app_documents WHERE collection=$1 ORDER BY updated_at DESC',
         [colName]
       );
@@ -564,9 +634,12 @@ export function registerPostgresRoutes(app: Express) {
     } catch (error) {
       if (isPgConnectivityOrQuotaError(error)) {
         markPostgresUnavailable(error);
-        const docs = localFallbackStore
-          .listDocuments(req.params.collection)
-          .map((row) => ({ id: row.id, data: row.data }));
+        const cacheKey = `col:${req.params.collection}`;
+        const docs = getFallbackOrLastLive(cacheKey, () =>
+          localFallbackStore
+            .listDocuments(req.params.collection)
+            .map((row) => ({ id: row.id, data: row.data }))
+        );
         return void res.json({ documents: docs });
       }
       next(error);
@@ -599,20 +672,31 @@ export function registerPostgresRoutes(app: Express) {
         pubRows = localFallbackStore.listDocuments('publicDonations');
         trackRows = localFallbackStore.listDocuments('donationTracking');
       } else {
-        const [subResult, pubResult, trackResult] = await Promise.all([
-          pool.query(
-            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationSubmissions' ORDER BY updated_at DESC`
-          ),
-          pool.query(
-            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'publicDonations' ORDER BY updated_at DESC`
-          ),
-          pool.query(
-            `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationTracking' ORDER BY updated_at DESC`
-          ),
-        ]);
-        subRows = subResult.rows;
-        pubRows = pubResult.rows;
-        trackRows = trackResult.rows;
+        try {
+          const [subResult, pubResult, trackResult] = await Promise.all([
+            pgQueryWithRetry(
+              `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationSubmissions' ORDER BY updated_at DESC`
+            ),
+            pgQueryWithRetry(
+              `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'publicDonations' ORDER BY updated_at DESC`
+            ),
+            pgQueryWithRetry(
+              `SELECT id, data, created_at, updated_at FROM app_documents WHERE collection = 'donationTracking' ORDER BY updated_at DESC`
+            ),
+          ]);
+          subRows = subResult.rows;
+          pubRows = pubResult.rows;
+          trackRows = trackResult.rows;
+        } catch (error) {
+          if (isPgConnectivityOrQuotaError(error)) {
+            markPostgresUnavailable(error);
+            subRows = localFallbackStore.listDocuments('donationSubmissions');
+            pubRows = localFallbackStore.listDocuments('publicDonations');
+            trackRows = localFallbackStore.listDocuments('donationTracking');
+          } else {
+            throw error;
+          }
+        }
       }
 
       const subResult = { rows: subRows };
@@ -895,7 +979,7 @@ export function registerPostgresRoutes(app: Express) {
 
       if (colName === 'queueMetrics' && docId === 'main') {
         const subRows = pgReady
-          ? await pool.query(
+          ? await pgQueryWithRetry(
               `SELECT id, data FROM app_documents WHERE collection = 'donationSubmissions'`
             )
           : {
@@ -972,17 +1056,23 @@ export function registerPostgresRoutes(app: Express) {
           byYearPurpose,
           updatedAt: new Date().toISOString(),
         };
-        setCachedRead(cacheKey, metricsDoc);
-        return void res.json({ document: metricsDoc });
+        if (pgReady) {
+          setCachedRead(cacheKey, metricsDoc);
+        }
+        return void res.json({
+          document: pgReady ? metricsDoc : getFallbackOrLastLive(cacheKey, () => metricsDoc),
+        });
       }
 
       if (!pgReady) {
-        const docVal = localFallbackStore.getDocumentRow(colName, docId)?.data || null;
-        setCachedRead(cacheKey, docVal);
+        const docVal = getFallbackOrLastLive(
+          cacheKey,
+          () => localFallbackStore.getDocumentRow(colName, docId)?.data || null
+        );
         return void res.json({ document: docVal });
       }
 
-      const result = await pool.query(
+      const result = await pgQueryWithRetry(
         'SELECT data FROM app_documents WHERE collection=$1 AND id=$2',
         [colName, docId]
       );
@@ -992,8 +1082,11 @@ export function registerPostgresRoutes(app: Express) {
     } catch (error) {
       if (isPgConnectivityOrQuotaError(error)) {
         markPostgresUnavailable(error);
-        const docVal =
-          localFallbackStore.getDocumentRow(req.params.collection, req.params.id)?.data || null;
+        const cacheKey = `doc:${req.params.collection}/${req.params.id}`;
+        const docVal = getFallbackOrLastLive(
+          cacheKey,
+          () => localFallbackStore.getDocumentRow(req.params.collection, req.params.id)?.data || null
+        );
         return void res.json({ document: docVal });
       }
       next(error);

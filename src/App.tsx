@@ -128,6 +128,14 @@ export default function App() {
   });
   const setPublicState = (key: string, state: PublicDataState) =>
     setPublicDataStates((previous) => ({ ...previous, [key]: state }));
+  const setPublicErrorState = (key: string, state: PublicDataState) =>
+    setPublicDataStates((previous) => {
+      const curr = previous[key];
+      if ((curr === 'ready' || curr === 'empty') && state !== 'permission') {
+        return previous;
+      }
+      return { ...previous, [key]: state };
+    });
   const publicDataReady = Object.values(publicDataStates).every((state) => state === 'ready' || state === 'empty');
 
   const [recentSubmission, setRecentSubmission] = useState<DonationSubmission | null>(() => {
@@ -848,7 +856,7 @@ export default function App() {
         });
       },
       (err) => {
-        setPublicState('settings', describeDataError(err));
+        setPublicErrorState('settings', describeDataError(err));
       }
     );
 
@@ -877,7 +885,7 @@ export default function App() {
         });
       },
       (err) => {
-        setPublicState('donations', describeDataError(err));
+        setPublicErrorState('donations', describeDataError(err));
       }
     );
 
@@ -895,7 +903,7 @@ export default function App() {
         setExpenses(docs);
       },
       (err) => {
-        setPublicState('expenses', describeDataError(err));
+        setPublicErrorState('expenses', describeDataError(err));
       }
     );
 
@@ -909,7 +917,7 @@ export default function App() {
         }
       },
       (err) => {
-        setPublicState('queue', describeDataError(err));
+        setPublicErrorState('queue', describeDataError(err));
       }
     );
 
@@ -1001,7 +1009,9 @@ export default function App() {
         pendingUpiList.forEach((s) => addToBuckets(s, 'pending', Number(s.amount) || 0));
         pledgeList.forEach((s) => addToBuckets(s, 'pledge', Number(s.amount) || 0));
 
-        setDoc(doc(db, 'queueMetrics', 'main'), {
+        // Update local queueMetrics state directly (server computes /api/documents/queueMetrics/main live).
+        // Avoid calling setDoc() inside onSnapshot, which previously triggered notifySnapshots() in a tight loop.
+        setQueueMetrics({
           pendingUpiAmount,
           pendingUpiCount: pendingUpiList.length,
           outstandingPledgesAmount,
@@ -1009,9 +1019,6 @@ export default function App() {
           byPurpose,
           byYear,
           byYearPurpose,
-          updatedAt: serverTimestamp(),
-        }).catch(() => {
-          // Ignore transient metric sync error
         });
       },
       (err) => {
